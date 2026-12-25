@@ -1,0 +1,98 @@
+import numpy as np
+
+from .voice import SEC
+from .words import Word
+
+LETTER = 0.02
+
+
+def place_letters(words, chances, cue, power, first, last, language):
+    """Satırın harflerini olasılık tablosuna sırayla yerleştirir; her harfin başladığı kareyi verir."""
+    spelled = [language.spell(word) for word in words]
+    codes = [0]
+    owners = [None]
+    for w, letters in enumerate(spelled):
+        for k, code in enumerate(letters):
+            codes += [code, 0]
+            owners += [(w, k), None]
+    codes = np.array(codes)
+    solid = codes > 0
+    opening = np.array([owner is not None and owner[1] == 0 for owner in owners])
+    piece = chances[first:last].astype(np.float32)
+    silence = np.maximum(np.logaddexp(piece[:, 0], piece[:, 1]), -3.0)
+    quiet = power[first:last, None] < 0.12
+    score = np.where(solid[None], np.maximum(piece[:, codes], -9) - 2.5 * quiet, silence[:, None])
+    score[:, 1:-1] -= np.where(solid[None, 1:-1], 0, 0.05 * quiet)
+    # Ardışık iki harf farklıysa aradaki sessizlik atlanabilir.
+    jump = solid & np.concatenate([[False, False], codes[2:] != codes[:-2]])
+    total = np.full(len(codes), -np.inf)
+    total[:2] = score[0, :2]
+    trace = np.zeros(score.shape, np.int8)
+    for frame in range(1, len(score)):
+        ways = np.stack([total, np.append(-np.inf, total[:-1]), np.where(jump, np.append([-np.inf, -np.inf], total[:-2]), -np.inf)])
+        ways[1:, opening] += 2.5 * cue[first + frame]
+        trace[frame] = ways.argmax(axis=0)
+        total = ways.max(axis=0) + score[frame]
+    state = len(codes) - 1 if total[-1] > total[-2] else len(codes) - 2
+    path = np.zeros(len(score), int)
+    for frame in range(len(score) - 1, -1, -1):
+        path[frame] = state
+        state -= int(trace[frame, state])
+    found = [[None] * len(letters) for letters in spelled]
+    trust = [[] for _ in spelled]
+    stops = [0] * len(spelled)
+    for frame, state in enumerate(path):
+        if owners[state] is None:
+            continue
+        w, k = owners[state]
+        if found[w][k] is None:
+            found[w][k] = first + frame
+        trust[w].append(score[frame, state])
+        stops[w] = first + frame + 1
+    return found, stops, [float(np.exp(np.mean(values))) if values else 0 for values in trust]
+
+
+def place_lines(lines, chances, voice, language, spare=0.1):
+    """Her satırı kendi zaman damgasının çevresinde arar; kelimelerin ve harflerin başladığı anları verir."""
+    power, cue = voice.power, voice.cue
+    result = []
+    near = power[np.clip((np.arange(len(chances)) * LETTER / SEC).astype(int), 0, len(power) - 1)]
+    coarse = np.array([cue[max(0, int(i * LETTER / SEC) - 1): int(i * LETTER / SEC) + 3].max(initial=0) for i in range(len(chances))])
+    for index, (start, words) in enumerate(lines):
+        if not words:
+            continue
+        limit = next((at for at, _ in lines[index + 1:]), start + 6)
+        first = max(0, start - 0.6)
+        if result:
+            first = max(first, result[-1][-1].start + 0.12)
+        last = min(limit + spare, start + 14, len(power) * SEC)
+        found, stops, trust = place_letters(words, chances, coarse, near, int(first / LETTER), int(last / LETTER), language)
+        for letters in found:
+            if len(letters) > 1 and letters[1] - letters[0] > 0.4 / LETTER and near[letters[0] + 2:letters[1]].min() < 0.12:
+                letters[0] = letters[1] - 13 + int(coarse[letters[1] - 13:letters[1] + 1].argmax())
+        begins = [voice.refine(int(letters[0] * LETTER / SEC)) for letters in found]
+        floors = [int(first / SEC)] + [int(stop * LETTER / SEC) for stop in stops[:-1]]
+        begins = [voice.voice_start(begin, floor) for begin, floor in zip(begins, floors)]
+        line = []
+        for i, word in enumerate(words):
+            edge = begins[i + 1] if i + 1 < len(words) else min(len(power) - 1, int((limit + 0.3) / SEC))
+            end = voice.sound_end(begins[i], int(stops[i] * LETTER / SEC), edge)
+            move = begins[i] * SEC - found[i][0] * LETTER
+            line.append(Word(word, round(begins[i] * SEC, 3), round(min(end, max(edge, begins[i] + 6)) * SEC, 3),
+                             [round(at * LETTER + (move if k == 0 else 0), 3) for k, at in enumerate(found[i])], round(trust[i], 2)))
+        result.append(line)
+    return result
+
+
+def correct_marks(lines, placed):
+    """Söz dosyası kaydın başka bir baskısına göre yazılmışsa, emin olunan satırlardan kaymayı ölçüp damgaları düzeltir."""
+    marks = [start for start, words in lines if words]
+    sure = [(mark, line[0].start - mark) for mark, line in zip(marks, placed) if np.mean([word.trust for word in line]) > 0.45 and line[0].trust > 0.2]
+    if len(sure) < 4 or abs(np.median([lag for _, lag in sure])) < 0.6:
+        return None
+    times, lags = np.array(sure).T
+    slopes = [(lags[b] - lags[a]) / (times[b] - times[a]) for a in range(len(times)) for b in range(a + 1, len(times)) if times[b] - times[a] > 15]
+    slope = float(np.median(slopes)) if slopes else 0.0
+    base = float(np.median(lags - slope * times))
+    print(f"söz dosyası kayık: başta {base:+.2f} sn, dakikada {slope * 60:+.2f} sn; {len(sure)} satırdan ölçüldü")
+    return [(start + base + slope * start, words) for start, words in lines]
