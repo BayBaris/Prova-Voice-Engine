@@ -3,11 +3,16 @@ import re
 import shutil
 import unicodedata
 
+import numpy as np
 import soundfile
 
 from .languages import LANGUAGES
-from .lyrics import read_lyrics
+from .lyrics import has_stamps, read_lyrics, read_plain, write_lyrics
+from .placing import find_marks
 from .sound import RATE, read_sound, read_tags, write_game_sound
+from .voice import listen
+
+UNSURE = 0.1
 
 
 def add_song(audio, lyrics, folder=None, title=None, artist=None, language="en", stems=None):
@@ -15,7 +20,8 @@ def add_song(audio, lyrics, folder=None, title=None, artist=None, language="en",
     for path in (audio, lyrics, *(stems or {}).values()):
         if not path.is_file():
             raise FileNotFoundError(2, "", str(path))
-    read_lyrics(lyrics, LANGUAGES[language])
+    stamped = has_stamps(lyrics)
+    (read_lyrics if stamped else read_plain)(lyrics, LANGUAGES[language])
     known_title, known_artist = read_tags(audio)
     title = title or known_title or audio.stem
     folder = folder or audio.parent / plain_name(title)
@@ -29,7 +35,7 @@ def add_song(audio, lyrics, folder=None, title=None, artist=None, language="en",
                 raise ValueError(f"{name} şarkıyla aynı uzunlukta değil: {sound.shape[1] / RATE:.2f} sn, şarkı {length / RATE:.2f} sn")
     (folder / "work").mkdir(parents=True, exist_ok=True)
     shutil.copyfile(audio, folder / f"source{audio.suffix.lower()}")
-    shutil.copyfile(lyrics, folder / "lyrics.lrc")
+    shutil.copyfile(lyrics, folder / ("lyrics.lrc" if stamped else "lyrics.txt"))
     for name, sound in ready.items():
         soundfile.write(folder / f"work/{name}.wav", sound.T, RATE)
     about = {"title": title, "artist": artist or known_artist or "", "language": language}
@@ -51,11 +57,24 @@ def prepare(folder):
         work.mkdir(exist_ok=True)
         separate(source, work)
         (work / "letters.npy").unlink(missing_ok=True)
+    language = LANGUAGES[json.loads((folder / "song.json").read_text(encoding="utf-8"))["language"]]
     if not (work / "letters.npy").exists():
         from .letters import hear_letters
         print("harfler dinleniyor")
-        about = json.loads((folder / "song.json").read_text(encoding="utf-8"))
-        hear_letters(work / "vocals.wav", work / "letters.npy", LANGUAGES[about["language"]])
+        hear_letters(work / "vocals.wav", work / "letters.npy", language)
+    if not (folder / "lyrics.lrc").exists():
+        stamp_lyrics(folder, language)
+
+
+def stamp_lyrics(folder, language):
+    """Zamansız sözün satır başlarını sesten bulup lyrics.lrc yazar; net duyulmayan satırları bildirir."""
+    lines = read_plain(folder / "lyrics.txt", language)
+    marks = find_marks(lines, np.load(folder / "work/letters.npy"), listen(folder / "work/vocals.wav"), language)
+    write_lyrics(folder / "lyrics.lrc", [(start, words) for (start, _), words in zip(marks, lines)])
+    print(f"sözde zaman yoktu, {len(lines)} satırın başı sesten bulunup lyrics.lrc'ye yazıldı")
+    for (start, trust), words in zip(marks, lines):
+        if trust < UNSURE:
+            print(f"  bakılmalı: {int(start // 60):02}:{start % 60:05.2f} {' '.join(words)}")
 
 
 def plain_name(title):

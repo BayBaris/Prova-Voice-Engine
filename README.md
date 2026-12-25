@@ -16,11 +16,15 @@ Windows ve Linux'ta ortam 4,5 GB kadar yer tutar, çünkü PyTorch NVIDIA deste�
 
 ## Şarkı eklemek
 
-Bir ses dosyası ve satır zamanlı bir `.lrc` yeter:
+Bir ses dosyası ve sözleri yeter:
 
 ```powershell
 uv run prova-voice add "sarki.mp3" "sarki.lrc" --to songs/sarki
 ```
+
+Söz, satır zamanlı bir `.lrc` ya da düz metin (`.txt`) olabilir. Düz metinde araç satır başlarını sesten bulur, `lyrics.lrc` dosyasına yazar ve net duyamadığı satırları listeler. Kayan bir satır olursa oradaki zamanı düzeltip `map` komutunu çalıştırmak yeter. Söz, şarkıda söylendiği sırayla ve tekrarlarıyla yazılmalı; `[Nakarat]` gibi başlıklar atlanır.
+
+Tek sesle söylenen örnek şarkıda düz metin, zamanlı dosyayla aynı sonucu verdi. Geri vokallerin sözün üstüne bindiği şarkıda satır kayabilir; elde `.lrc` varsa onu ver.
 
 Türkçe şarkıda `--language tr` eklenir. Şarkının ve sanatçının adı dosyanın etiketinden gelir; `--title` ve `--artist` ile değiştirilir. Vokal ya da davul kaydı elde ayrıca varsa `--vocals` ve `--drums` ile verilir, ikisi de verilirse ayırma adımı atlanır. Bu kayıtlar şarkıyla aynı anda başlamalı ve aynı uzunlukta olmalıdır.
 
@@ -34,12 +38,15 @@ Harita bozuk bir yer taşıyorsa sonunda `kusur:` satırları çıkar. Şarkı s
 
 ## Nasıl çalışır
 
+Motorun yapısı [docs/engine-structure.html](docs/engine-structure.html), şarkının oyuna giriş yolu [docs/song-to-game.html](docs/song-to-game.html) dosyasında çizili.
+
 1. Demucs, vokali ve davulu şarkıdan ayırır.
 2. Dilin wav2vec2 modeli, vokalin her 20 ms'sinde hangi harfin duyulduğunu olasılık olarak verir.
-3. Sözlerin harfleri, sıraları bozulmadan bu olasılıklara en iyi uyan yere dizilir.
-4. Aynı satırın tekrarları birbirini düzeltir.
-5. Davuldan vuruşlar bulunur, kelimeler vuruşun en yakın bölmesine çekilir.
-6. Kelimeler yazım kuralıyla hecelenir, heceler sesteki yükselişlere oturtulur.
+3. Söz zamansızsa satır başları, bütün söz tek seferde şarkıya dizilerek bulunur.
+4. Sözlerin harfleri, sıraları bozulmadan bu olasılıklara en iyi uyan yere dizilir.
+5. Aynı satırın tekrarları birbirini düzeltir.
+6. Davuldan vuruşlar bulunur, kelimeler vuruşun en yakın bölmesine çekilir.
+7. Kelimeler yazım kuralıyla hecelenir, heceler sesteki yükselişlere oturtulur.
 
 ## Şarkı klasörü
 
@@ -49,6 +56,7 @@ Harita bozuk bir yer taşıyorsa sonunda `kusur:` satırları çıkar. Şarkı s
 | `audio.ogg` | Vorbis ses, oyuna gider |
 | `song.json` | `title`, `artist`, `language` (`en` ya da `tr`) |
 | `lyrics.lrc` | Satır başlarının zamanını taşıyan sözler |
+| `lyrics.txt` | Söz düz metin verildiyse aslı; `lyrics.lrc` silinirse zamanlar yeniden bulunur |
 | `source.*` | Verilen ses dosyası |
 | `fixes.json` | İsteğe bağlı, elle verilen anlar |
 | `patterns.json` | İsteğe bağlı, elle verilen vuruş kalıpları |

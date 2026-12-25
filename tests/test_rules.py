@@ -3,13 +3,17 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from prova_voice.fixes import fix_words
 from prova_voice.languages import LANGUAGES
-from prova_voice.lyrics import read_lyrics
+from prova_voice.lyrics import has_stamps, read_lyrics, read_plain, write_lyrics
 from prova_voice.mapper import drop_late_words
+from prova_voice.placing import LETTER, find_marks
 from prova_voice.song_folder import add_song, plain_name
 from prova_voice.song_map import cut_word, find_faults, make_map
+from prova_voice.voice import SEC, Voice
 from prova_voice.words import Word
 
 ENGLISH = LANGUAGES["en"]
@@ -75,6 +79,36 @@ class Rules(unittest.TestCase):
     def testFixForMissingWordIsNamed(self):
         with self.assertRaisesRegex(ValueError, "world"):
             fix_words([[Word("hello", 1.0, 1.4, [1.0] * 5, 0.2)]], {"1.0": {"world": 1.2}}, ENGLISH)
+
+    def testPlainLyricsSkipHeadings(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "song.txt"
+            path.write_text("[Nakarat]\nAffet beni\n\n(ah) Gölgen, uzarken", encoding="utf-8")
+            self.assertFalse(has_stamps(path))
+            self.assertEqual(read_plain(path, TURKISH), [["Affet", "beni"], ["Gölgen", "uzarken"]])
+
+    def testWrittenLyricsReadBack(self):
+        lines = [(59.99, ["Affet", "beni"]), (125.4, ["Gölgen"])]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "lyrics.lrc"
+            write_lyrics(path, lines)
+            self.assertTrue(has_stamps(path))
+            self.assertEqual(read_lyrics(path, TURKISH), lines)
+
+    def testLineStartsAreHeard(self):
+        chances = np.full((400, len(ENGLISH.table)), -9.0)
+        chances[:, 0] = 0
+        for start, word in ((50, "hey"), (300, "you")):
+            for k, code in enumerate(ENGLISH.spell(word)):
+                chances[start + 5 * k, [0, code]] = -9, 0
+        frames = round(len(chances) * LETTER / SEC)
+        marks = find_marks([["hey"], ["you"]], chances, Voice(None, np.ones(frames), np.zeros(frames)), ENGLISH)
+        self.assertEqual([start for start, _ in marks], [1.0, 6.0])
+
+    def testLyricsLongerThanSongAreRefused(self):
+        silent = Voice(None, np.ones(10), np.zeros(10))
+        with self.assertRaisesRegex(ValueError, "sığmıyor"):
+            find_marks([["hello"]], np.zeros((5, len(ENGLISH.table))), silent, ENGLISH)
 
     def testFolderNameIsPlainAscii(self):
         self.assertEqual([plain_name(title) for title in ("Işığın Şarkısı", "I Can't", "♪")], ["isigin-sarkisi", "i-cant", "song"])

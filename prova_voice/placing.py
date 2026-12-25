@@ -52,12 +52,29 @@ def place_letters(words, chances, cue, power, first, last, language):
     return found, stops, [float(np.exp(np.mean(values))) if values else 0 for values in trust]
 
 
+def at_letter_steps(voice, count):
+    """Sesin gücünü ve yükselişini harf tablosunun adımlarına indirir."""
+    near = voice.power[np.clip((np.arange(count) * LETTER / SEC).astype(int), 0, len(voice.power) - 1)]
+    coarse = np.array([voice.cue[max(0, int(i * LETTER / SEC) - 1): int(i * LETTER / SEC) + 3].max(initial=0) for i in range(count)])
+    return near, coarse
+
+
+def find_marks(lines, chances, voice, language):
+    """Zamansız sözü bütün şarkıya tek seferde dizer; her satırın başladığı anı ve ne kadar net duyulduğunu verir."""
+    near, coarse = at_letter_steps(voice, len(chances))
+    words = [word for line in lines for word in line]
+    if len(chances) <= sum(len(language.spell(word)) for word in words):
+        raise ValueError("söz şarkıya sığmıyor: şarkı ile söz birbirinin mi?")
+    found, _, trust = place_letters(words, chances, coarse, near, 0, len(chances), language)
+    first = np.cumsum([0] + [len(line) for line in lines])
+    return [(round(found[a][0] * LETTER, 2), float(np.mean(trust[a:b]))) for a, b in zip(first, first[1:])]
+
+
 def place_lines(lines, chances, voice, language, spare=0.1):
     """Her satırı kendi zaman damgasının çevresinde arar; kelimelerin ve harflerin başladığı anları verir."""
-    power, cue = voice.power, voice.cue
+    power = voice.power
     result = []
-    near = power[np.clip((np.arange(len(chances)) * LETTER / SEC).astype(int), 0, len(power) - 1)]
-    coarse = np.array([cue[max(0, int(i * LETTER / SEC) - 1): int(i * LETTER / SEC) + 3].max(initial=0) for i in range(len(chances))])
+    near, coarse = at_letter_steps(voice, len(chances))
     for index, (start, words) in enumerate(lines):
         if not words:
             continue

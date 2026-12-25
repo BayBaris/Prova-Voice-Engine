@@ -11,7 +11,7 @@ def read_command():
     commands = parser.add_subparsers(dest="command", required=True)
     add = commands.add_parser("add", help="yeni şarkı ekler ve haritasını çıkarır")
     add.add_argument("audio", type=Path, help="şarkının ses dosyası")
-    add.add_argument("lyrics", type=Path, help="satır zamanlı .lrc dosyası")
+    add.add_argument("lyrics", type=Path, help="satır zamanlı .lrc ya da düz metin sözler")
     add.add_argument("--to", type=Path, help="kurulacak şarkı klasörü (varsayılan: sesin yanında, şarkının adıyla)")
     add.add_argument("--title", help="şarkının adı (varsayılan: dosyadaki etiket)")
     add.add_argument("--artist", help="sanatçı (varsayılan: dosyadaki etiket)")
