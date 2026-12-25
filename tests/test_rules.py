@@ -13,10 +13,11 @@ from prova_voice.song_map import cut_word, find_faults, make_map
 from prova_voice.words import Word
 
 ENGLISH = LANGUAGES["en"]
+TURKISH = LANGUAGES["tr"]
 
 
-def cut(text):
-    starts = ENGLISH.syllable_starts(text)
+def cut(text, language=ENGLISH):
+    starts = language.syllable_starts(text)
     return [text[a:b] for a, b in zip(starts, starts[1:] + [None])]
 
 
@@ -34,6 +35,18 @@ class Rules(unittest.TestCase):
     def testSilentEIsNoSyllable(self):
         self.assertEqual([cut(word) for word in ("sometimes", "there's", "bye", "smile")],
                          [["some", "times"], ["there's"], ["bye"], ["smile"]])
+
+    def testTurkishSyllables(self):
+        self.assertEqual([cut(word, TURKISH) for word in ("İstanbul", "saat", "Türkçe", "gözlerinden", "kâğıt", "Ali'nin", "Güneş'i", "bir")],
+                         [["İs", "tan", "bul"], ["sa", "at"], ["Türk", "çe"], ["göz", "le", "rin", "den"], ["kâ", "ğıt"], ["A", "li'", "nin"], ["Gü", "ne", "ş'i"], ["bir"]])
+
+    def testTurkishDottedAndDotlessI(self):
+        self.assertEqual("".join(TURKISH.table[at] for at in TURKISH.spell("ısı İçin kâr")), "ISIİÇİNKAR")
+
+    def testFixFindsTurkishCapital(self):
+        line = [Word("İçin", 1.0, 1.4, [1.0] * 4, 0.2)]
+        fix_words([line], {"1.0": {"için": 1.2}}, TURKISH)
+        self.assertEqual(line[0].start, 1.2)
 
     def testLyricsKeepOnlyStampedLines(self):
         self.assertEqual(read("[ar:Biri]\n[00:01.50]Hello, (ooh) don’t\n[01:02]\n"), [(1.5, ["Hello", "don't"]), (62.0, [])])

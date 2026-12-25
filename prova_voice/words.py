@@ -20,7 +20,12 @@ def same_lines(lines):
 
 
 def line_text(line):
-    return " ".join(word.text.lower() for word in line)
+    return " ".join(plain_text(word.text) for word in line)
+
+
+def plain_text(text):
+    """Karşılaştırma için küçük harfe çevirir; i, ı, I ve İ aynı sayılır."""
+    return text.translate(str.maketrans("ıIİ", "iii")).lower()
 
 
 def cut_overlaps(line):

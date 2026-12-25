@@ -4,7 +4,7 @@ import numpy as np
 
 from .syllables import spread_letters
 from .voice import SEC
-from .words import cut_overlaps, line_text
+from .words import cut_overlaps, line_text, plain_text
 
 
 def read_optional(path):
@@ -33,7 +33,7 @@ def fix_words(lines, fixes, language):
 
 
 def find_word(line, text, at):
-    found = next((word for word in line if word.text.lower() == text), None)
+    found = next((word for word in line if plain_text(word.text) == plain_text(text)), None)
     if not found:
         raise ValueError(f"fixes.json, {at}: '{text}' bu satırda yok, satır: {line_text(line)}")
     return found
@@ -46,7 +46,7 @@ def follow_patterns(lines, patterns, beats, voice, language):
     beat = float(np.median(np.diff(beats)))
     for text, choices in patterns.items():
         for line in lines:
-            if line_text(line) != text:
+            if line_text(line) != plain_text(text):
                 continue
             pattern = next((each for each in choices if abs(line[0].start - each.get("at", line[0].start)) < 2), None)
             if not pattern:

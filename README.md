@@ -2,7 +2,7 @@
 
 Bir şarkıyı ve sözlerini, ritim oyunlarının okuyacağı bir zaman haritasına çevirir: hangi satır, kelime ve hece ne zaman başlıyor, vuruşlar nerede. Oyunun kuralını bilmez; hangi hecenin nota olacağına ve zorluğa haritayı okuyan oyun karar verir.
 
-Çıktısı düz JSON ve Vorbis ses olduğu için Unity, Unreal, Godot ya da web fark etmez. Şimdilik yalnız İngilizce sözlerle çalışır, sıradaki iş Türkçe. Kalanlar [PLAN.md](PLAN.md) dosyasında.
+Çıktısı düz JSON ve Vorbis ses olduğu için Unity, Unreal, Godot ya da web fark etmez. İngilizce ve Türkçe sözlerle çalışır. Kalanlar [PLAN.md](PLAN.md) dosyasında.
 
 ## Kurulum
 
@@ -22,7 +22,7 @@ Bir ses dosyası ve satır zamanlı bir `.lrc` yeter:
 uv run prova-voice add "sarki.mp3" "sarki.lrc" --to songs/sarki
 ```
 
-Şarkının ve sanatçının adı dosyanın etiketinden gelir; `--title` ve `--artist` ile değiştirilir. Vokal ya da davul kaydı elde ayrıca varsa `--vocals` ve `--drums` ile verilir, ikisi de verilirse ayırma adımı atlanır. Bu kayıtlar şarkıyla aynı anda başlamalı ve aynı uzunlukta olmalıdır.
+Türkçe şarkıda `--language tr` eklenir. Şarkının ve sanatçının adı dosyanın etiketinden gelir; `--title` ve `--artist` ile değiştirilir. Vokal ya da davul kaydı elde ayrıca varsa `--vocals` ve `--drums` ile verilir, ikisi de verilirse ayırma adımı atlanır. Bu kayıtlar şarkıyla aynı anda başlamalı ve aynı uzunlukta olmalıdır.
 
 Düzeltmelerden sonra haritayı yeniden çıkarmak için:
 
@@ -35,7 +35,7 @@ Harita bozuk bir yer taşıyorsa sonunda `kusur:` satırları çıkar. Şarkı s
 ## Nasıl çalışır
 
 1. Demucs, vokali ve davulu şarkıdan ayırır.
-2. wav2vec2, vokalin her 20 ms'sinde hangi harfin duyulduğunu olasılık olarak verir.
+2. Dilin wav2vec2 modeli, vokalin her 20 ms'sinde hangi harfin duyulduğunu olasılık olarak verir.
 3. Sözlerin harfleri, sıraları bozulmadan bu olasılıklara en iyi uyan yere dizilir.
 4. Aynı satırın tekrarları birbirini düzeltir.
 5. Davuldan vuruşlar bulunur, kelimeler vuruşun en yakın bölmesine çekilir.
@@ -47,7 +47,7 @@ Harita bozuk bir yer taşıyorsa sonunda `kusur:` satırları çıkar. Şarkı s
 |---|---|
 | `map.json` | Harita, oyuna gider |
 | `audio.ogg` | Vorbis ses, oyuna gider |
-| `song.json` | `title`, `artist`, `language` (şimdilik `en`) |
+| `song.json` | `title`, `artist`, `language` (`en` ya da `tr`) |
 | `lyrics.lrc` | Satır başlarının zamanını taşıyan sözler |
 | `source.*` | Verilen ses dosyası |
 | `fixes.json` | İsteğe bağlı, elle verilen anlar |
@@ -106,7 +106,7 @@ Oyun motorunun içe aktarırken yaptığı sıkıştırma bu dosyanın dışınd
 
 ## Yeni dil
 
-`prova_voice/languages.py` içindeki `LANGUAGES` tablosuna harf tablosu ve heceleme kuralı eklenir. Harf tablosu, `letters.npy` dosyasını üreten modelin sütun sırasıdır.
+`prova_voice/languages.py` içindeki `LANGUAGES` tablosuna harf modeli, harf tablosu, büyük harf ve heceleme kuralı eklenir. Hugging Face modeli `revision` ile tek bir sürüme sabitlenir; dosyaları sonradan değişse bile araç denetlenmiş sürümü indirir. Ağırlıklar kod çalıştırmaya izin vermeyen kipte (`weights_only`) açılır.
 
 ## Denetim
 
@@ -126,4 +126,4 @@ Hata bildirimi, yeni dil ve düzeltme önerileri açık. Örnek olarak telifli �
 
 ## Lisans
 
-Kod [MIT](LICENSE) lisanslıdır. Araç çalışırken indirilen modeller kendi koşullarına bağlıdır; Demucs ağırlıklarının sayfasında lisans belirtilmemiştir. Şarkıların kullanım hakkı onları ekleyene aittir.
+Kod [MIT](LICENSE) lisanslıdır. Araç çalışırken indirilen modeller kendi koşullarına bağlıdır; Demucs ağırlıklarının sayfasında lisans belirtilmemiştir. Türkçe harf modeli [mpoyraz/wav2vec2-xls-r-300m-cv7-turkish](https://huggingface.co/mpoyraz/wav2vec2-xls-r-300m-cv7-turkish), CC BY 4.0 lisanslıdır. Şarkıların kullanım hakkı onları ekleyene aittir.

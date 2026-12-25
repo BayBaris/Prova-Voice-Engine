@@ -54,7 +54,8 @@ def prepare(folder):
     if not (work / "letters.npy").exists():
         from .letters import hear_letters
         print("harfler dinleniyor")
-        hear_letters(work / "vocals.wav", work / "letters.npy")
+        about = json.loads((folder / "song.json").read_text(encoding="utf-8"))
+        hear_letters(work / "vocals.wav", work / "letters.npy", LANGUAGES[about["language"]])
 
 
 def plain_name(title):

@@ -2,6 +2,7 @@ import numpy as np
 
 from .repeats import is_chant
 from .voice import SEC
+from .words import line_text, plain_text
 
 
 def settle_syllables(lines, step, voice, language):
@@ -13,18 +14,18 @@ def settle_syllables(lines, step, voice, language):
             if len(starts) < 2 or is_chant([word]):
                 continue
             room = (line[i + 1].start if i + 1 < len(line) else word.end) - word.start
-            key = " ".join(other.text.lower() for other in line[:i + 1])
+            key = line_text(line[:i + 1])
             groups.setdefault(key, []).append((word, room))
-            heard.setdefault(word.text.lower(), []).append(tuple(word.letters[at] - word.start for at in starts))
+            heard.setdefault(plain_text(word.text), []).append(tuple(word.letters[at] - word.start for at in starts))
     for places in groups.values():
-        text = places[0][0].text
-        starts = language.syllable_letters(text)
+        text = plain_text(places[0][0].text)
+        starts = language.syllable_letters(places[0][0].text)
         room = float(np.median([room for _, room in places]))
         steady = [tuple(k * n * step for k in range(len(starts))) for n in (1, 2, 3, 4)]
         long_first = [tuple([0] + [(k + 1) * step for k in range(1, len(starts))])]
-        usual = np.median(np.array(heard[text.lower()]), axis=0)
+        usual = np.median(np.array(heard[text]), axis=0)
         fits = lambda plan: plan[-1] < room - 0.08 and all(b - a > 0.09 for a, b in zip(plan, plan[1:]))
-        plans = [plan for plan in heard[text.lower()] + steady + long_first if fits(plan)]
+        plans = [plan for plan in heard[text] + steady + long_first if fits(plan)]
         if not plans:
             plans = [tuple(room * k / len(starts) for k in range(len(starts)))]
         sound = lambda at: np.mean([voice.peak(word.start + at, 3) for word, _ in places])
