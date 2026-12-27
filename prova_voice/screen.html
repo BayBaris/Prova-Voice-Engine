@@ -31,7 +31,10 @@ section.on{display:flex}
 .top h2{font-size:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .top .rest{margin-left:auto;display:flex;align-items:center;gap:20px;flex:none}
 .top label{display:flex;gap:8px;align-items:center;cursor:pointer}
-.top input{accent-color:var(--teal);width:17px;height:17px}
+.top input[type=checkbox]{accent-color:var(--teal);width:17px;height:17px}
+.loud{display:flex;gap:10px;align-items:center}
+.loud input{width:130px;accent-color:var(--teal);cursor:pointer}
+.loud .num{min-width:42px}
 
 #give{justify-content:center}
 .give{display:grid;grid-template-columns:380px 1fr;gap:56px;max-width:1120px;width:100%;margin:0 auto;padding:32px}
@@ -41,7 +44,9 @@ section.on{display:flex}
 .drop input{position:absolute;opacity:0;pointer-events:none}
 .drop b{display:block;font-size:18px;margin-bottom:4px}
 .drop span{color:var(--soft)}
-.tongue{display:flex;gap:8px;margin-bottom:32px}
+.tongue{display:flex;gap:8px;margin-bottom:22px}
+.give .loud{margin-bottom:30px}
+.give .loud input{flex:1}
 .tongue button{padding:9px 18px;border-radius:6px;border:1px solid var(--line)}
 .tongue button[aria-pressed=true]{border-color:var(--teal);color:var(--teal)}
 .give .error{margin-top:16px}
@@ -90,6 +95,7 @@ section.on{display:flex}
 #sheet .link:hover{color:var(--ground)}
 #sheet .error{color:var(--deep);margin-top:12px}
 #sheet .clock{color:#5b5f69}
+#sheet .loud input{accent-color:var(--deep)}
 #verses{width:min(960px,100%);margin:0 auto;padding:24px 28px 50vh}
 .verse{display:grid;grid-template-columns:92px 1fr 200px;gap:0 12px;align-items:baseline;padding:8px 0;width:100%;text-align:left}
 .verse .num{color:#6b6e76}
@@ -111,6 +117,7 @@ section.on{display:flex}
       <h1>Şarkıyı ver, sözleri yapıştır.</h1>
       <label class="drop"><input type="file" id="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.wma"><b id="fileName">Ses dosyasını seç</b><span id="fileHint">ya da buraya sürükleyip bırak</span></label>
       <div class="tongue"><button type="button" data-code="tr" aria-pressed="true">Türkçe</button><button type="button" data-code="en" aria-pressed="false">İngilizce</button></div>
+      <div class="slot"></div>
       <button class="solid" id="go">Sözleri eşitle</button>
       <p class="error" id="giveError" role="alert"></p>
       <div id="older" hidden><h2>Önceki şarkılar</h2><div></div></div>
@@ -123,16 +130,16 @@ section.on{display:flex}
   </form>
 </section>
 
-<section id="wait"><h1 id="step"></h1><div class="run"><i></i></div><p>NVIDIA ekran kartıyla bir iki dakika, kartsız daha uzun sürer. Pencereyi açık bırak.</p></section>
+<section id="wait"><h1 id="step"></h1><div class="run"><i></i></div><p>NVIDIA ekran kartıyla bir iki dakika, kartsız daha uzun sürer. Pencereyi açık bırak.</p><div class="slot"></div></section>
 
 <section id="ask">
-  <div class="top"><h2 class="title"></h2><div class="rest"><label><input type="checkbox" class="tick" checked>Hecelerde tık</label><button class="link" id="toSheet">Bütün satırlar</button></div></div>
+  <div class="top"><h2 class="title"></h2><div class="rest"><div class="slot"></div><label><input type="checkbox" class="tick" checked>Hecelerde tık</label><button class="link" id="toSheet">Bütün satırlar</button></div></div>
   <div id="steps"></div>
   <div id="card"></div>
 </section>
 
 <section id="sheet">
-  <div class="top"><button class="plain" id="play">Çal</button><h2 class="title"></h2><span class="num clock"></span><div class="rest"><label><input type="checkbox" class="tick" checked>Hecelerde tık</label><button class="link" id="toAsk"></button><button class="solid save">.lrc kaydet</button></div></div>
+  <div class="top"><button class="plain" id="play">Çal</button><h2 class="title"></h2><span class="num clock"></span><div class="rest"><div class="slot"></div><label><input type="checkbox" class="tick" checked>Hecelerde tık</label><button class="link" id="toAsk"></button><button class="solid save">.lrc kaydet</button></div></div>
   <div id="verses"></div>
 </section>
 
@@ -147,12 +154,37 @@ async function call(path,data,raw){
   if(!answer.ok)throw new Error(body.error);
   return body;
 }
-function show(next){view=next;for(const s of document.querySelectorAll('section'))s.classList.toggle('on',s.id===next)}
+function show(next){view=next;for(const s of document.querySelectorAll('section'))s.classList.toggle('on',s.id===next);document.querySelector(`#${next} .slot`).append(loud)}
 
 // Ses: şarkı, tıklar ve çalınan yer.
-const sound={context:null,buffer:null,node:null,zero:0,at:0,stop:Infinity,on:false,next:0,beats:[]};
+const sound={context:null,out:null,buffer:null,node:null,zero:0,at:0,stop:Infinity,on:false,next:0,beats:[]};
+function wake(){
+  if(sound.context)return;
+  const c=sound.context=new AudioContext();
+  sound.out=c.createGain();sound.out.gain.value=gain();sound.out.connect(c.destination);
+}
+
+// Ses yüksekliği bütün ekranlarda aynı çubuktur; açılan ekranın yerine taşınır.
+const loud=make('label','loud','Ses'),level=make('input'),percent=make('span','num');
+Object.assign(level,{type:'range',min:0,max:100,value:localStorage.getItem('loud')??40});
+loud.append(level,percent);
+// Kulak sesi doğrusal duymaz; karesi alınınca çubuğun her yeri eşit fark ettirir.
+const gain=()=>(level.value/100)**2;
+function setLoud(){percent.textContent='%'+level.value;localStorage.setItem('loud',level.value);sound.out?.gain.setTargetAtTime(gain(),sound.context.currentTime,.02)}
+level.oninput=setLoud;
+level.onchange=()=>{if(!sound.on)sample()};
+// Çalan bir şey yokken seçilen yüksekliği, bir şarkı kadar dolu kısa bir akorla duyurur.
+async function sample(){
+  wake();await sound.context.resume();
+  const c=sound.context,g=c.createGain(),at=c.currentTime+.05;
+  g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(.3,at+.03);g.gain.setValueAtTime(.3,at+.35);g.gain.linearRampToValueAtTime(0,at+.6);
+  g.connect(sound.out);
+  for(const pitch of [262,330,392]){const o=c.createOscillator();o.type='triangle';o.frequency.value=pitch;o.connect(g);o.start(at);o.stop(at+.6)}
+}
+setLoud();
+
 async function openSound(){
-  sound.context??=new AudioContext();
+  wake();
   if(sound.owner===name)return;
   halt();
   const wanted=name,data=await(await fetch(`/songs/${name}/audio`)).arrayBuffer(),buffer=await sound.context.decodeAudioData(data);
@@ -164,7 +196,7 @@ async function listen(from,to=Infinity){
   halt();
   from=Math.max(0,from);
   const node=sound.node=sound.context.createBufferSource();
-  node.buffer=sound.buffer;node.connect(sound.context.destination);
+  node.buffer=sound.buffer;node.connect(sound.out);
   sound.zero=sound.context.currentTime+.06-from;
   node.start(sound.context.currentTime+.06,from);
   Object.assign(sound,{on:true,stop:to,at:from});
@@ -175,7 +207,7 @@ async function listen(from,to=Infinity){
 }
 function halt(){if(sound.on){sound.at=heard();sound.node.stop();sound.on=false}$('play').textContent='Çal'}
 const heard=()=>sound.on?sound.context.currentTime-sound.zero-(sound.context.outputLatency||0):sound.at;
-function click(at){const c=sound.context,o=c.createOscillator(),g=c.createGain();o.frequency.value=1900;g.gain.setValueAtTime(.3,at);g.gain.exponentialRampToValueAtTime(.001,at+.045);o.connect(g).connect(c.destination);o.start(at);o.stop(at+.05)}
+function click(at){const c=sound.context,o=c.createOscillator(),g=c.createGain();o.frequency.value=1900;g.gain.setValueAtTime(.3,at);g.gain.exponentialRampToValueAtTime(.001,at+.045);o.connect(g).connect(sound.out);o.start(at);o.stop(at+.05)}
 setInterval(()=>{
   if(!sound.on)return;
   const now=sound.context.currentTime-sound.zero;
@@ -199,7 +231,7 @@ document.querySelector('.give').onsubmit=async e=>{
   if(!$('lyrics').value.trim())return $('giveError').textContent='Sözleri yapıştır.';
   $('go').disabled=true;
   try{
-    sound.context??=new AudioContext();
+    wake();
     await call('/upload?name='+encodeURIComponent(file.name),file,true);
     await call('/songs',{lyrics:$('lyrics').value,language:tongue});
     await follow();
@@ -327,13 +359,13 @@ $('play').onclick=()=>sound.on?halt():listen(sound.at);
 function save(){const a=make('a');a.href=`/songs/${name}/lrc`;a.download='';document.body.append(a);a.click();a.remove()}
 for(const b of document.querySelectorAll('.save'))b.onclick=save;
 addEventListener('keydown',e=>{
-  if(e.key!==' '||view==='give'||view==='wait'||e.target.matches?.('input'))return;
+  if(e.key!==' '||view==='give'||view==='wait'||e.target.matches?.('input:not([type=range])'))return;
   e.preventDefault();
   if(e.repeat)return;
   if(view==='sheet'&&tapping)return document.querySelector('[data-tap]').click();
   if(sound.on)halt();else if(view==='ask'&&doubts.length)around(song.lines[doubts[0]]);else if(view==='sheet')listen(sound.at);
 });
-addEventListener('keyup',e=>{if(e.key===' '&&view!=='give'&&!e.target.matches?.('input'))e.preventDefault()});
+addEventListener('keyup',e=>{if(e.key===' '&&view!=='give'&&!e.target.matches?.('input:not([type=range])'))e.preventDefault()});
 
 let singing=-1;
 (function draw(){
@@ -352,6 +384,7 @@ let singing=-1;
   }
   requestAnimationFrame(draw);
 })();
+show('give');
 listOlder().catch(()=>{});
 if(location.hash.length>1)open(location.hash.slice(1)).catch(()=>{});
 </script>
