@@ -140,13 +140,13 @@ section.on{display:flex}
 <section id="wait"><h1 id="step"></h1><div class="run"><i></i></div><p>NVIDIA ekran kartıyla bir iki dakika, kartsız daha uzun sürer. Pencereyi açık bırak.</p><div class="slot"></div></section>
 
 <section id="ask">
-  <div class="top"><h2 class="title"></h2><div class="rest"><div class="slot"></div><label><input type="checkbox" class="tick" checked>Hecelerde tık</label><button class="link" id="toSheet">Bütün satırlar</button></div></div>
+  <div class="top"><h2 class="title"></h2><div class="rest"><div class="slot"></div><label title="Sözlere bir saniye kala yavaşlar, sözsüz yerler normal akar"><input type="checkbox" class="slow"><span>Yavaş</span></label><label><input type="checkbox" class="tick" checked>Hecelerde tık</label><button class="link" id="toSheet">Bütün satırlar</button></div></div>
   <div id="steps"></div>
   <div id="card"></div>
 </section>
 
 <section id="sheet">
-  <div class="top"><button class="plain" id="play">Çal</button><h2 class="title"></h2><span class="num clock"></span><div class="rest"><div class="slot"></div><label><input type="checkbox" class="tick" checked>Hecelerde tık</label><button class="link" id="toAsk"></button><button class="solid save">.lrc kaydet</button></div></div>
+  <div class="top"><button class="plain" id="play">Çal</button><h2 class="title"></h2><span class="num clock"></span><div class="rest"><div class="slot"></div><label title="Sözlere bir saniye kala yavaşlar, sözsüz yerler normal akar"><input type="checkbox" class="slow"><span>Yavaş</span></label><label><input type="checkbox" class="tick" checked>Hecelerde tık</label><button class="link" id="toAsk"></button><button class="solid save">.lrc kaydet</button></div></div>
   <div id="verses"></div>
 </section>
 
@@ -164,7 +164,9 @@ async function call(path,data,raw){
 function show(next){view=next;for(const s of document.querySelectorAll('section'))s.classList.toggle('on',s.id===next);document.querySelector(`#${next} .slot`).append(loud)}
 
 // Ses: şarkı, tıklar ve çalınan yer.
-const sound={context:null,out:null,buffer:null,node:null,zero:0,at:0,stop:Infinity,on:false,next:0,beats:[]};
+const sound={context:null,out:null,buffer:null,slow:null,turn:0,pieces:[],nodes:[],zero:0,at:0,stop:Infinity,on:false,next:0,beats:[]};
+const SLOW=.6;
+let slow=false;
 function wake(){
   if(sound.context)return;
   const c=sound.context=new AudioContext();
@@ -195,33 +197,109 @@ async function openSound(){
   if(sound.owner===name)return;
   halt();
   const wanted=name,data=await(await fetch(`/songs/${name}/audio`)).arrayBuffer(),buffer=await sound.context.decodeAudioData(data);
-  if(wanted===name){sound.buffer=buffer;sound.owner=name;sound.at=0}
+  if(wanted===name){sound.buffer=buffer;sound.slow=null;sound.owner=name;sound.at=0}
 }
 async function listen(from,to=Infinity){
-  try{await openSound()}catch{return fail('Şarkının sesi açılamadı.')}
+  let turn;
+  try{await openSound();turn=++sound.turn;if(slow)await openSlow()}catch{return fail('Şarkının sesi açılamadı.')}
   await sound.context.resume();
+  if(turn!==sound.turn||slow&&!sound.slow)return;
   halt();
   from=Math.max(0,from);
-  const node=sound.node=sound.context.createBufferSource();
-  node.buffer=sound.buffer;node.connect(sound.out);
-  sound.zero=sound.context.currentTime+.06-from;
-  node.start(sound.context.currentTime+.06,from);
+  const c=sound.context;
+  sound.zero=c.currentTime+.06;
+  sound.pieces=cutPieces(from);
+  sound.nodes=sound.pieces.map(piece=>{
+    const node=c.createBufferSource(),fade=c.createGain(),at=sound.zero+piece.at,long=(piece.to-piece.from)/piece.rate;
+    node.buffer=piece.rate<1?sound.slow:sound.buffer;
+    fade.gain.setValueAtTime(0,at);fade.gain.linearRampToValueAtTime(1,at+.02);
+    fade.gain.setValueAtTime(1,at+long);fade.gain.linearRampToValueAtTime(0,at+long+.02);
+    node.connect(fade).connect(sound.out);
+    node.start(at,piece.from/piece.rate,long+.02);
+    return node;
+  });
   Object.assign(sound,{on:true,stop:to,at:from});
   sound.beats=song.lines.flatMap(l=>l.words.flatMap(w=>w.syllables.map(s=>s.start)));
   sound.next=sound.beats.findIndex(t=>t>=from);
   if(sound.next<0)sound.next=sound.beats.length;
   $('play').textContent='Durdur';
 }
-function halt(){if(sound.on){sound.at=heard();sound.node.stop();sound.on=false}$('play').textContent='Çal'}
-const heard=()=>sound.on?sound.context.currentTime-sound.zero-(sound.context.outputLatency||0):sound.at;
+function halt(){sound.turn++;if(sound.on){sound.at=heard();for(const node of sound.nodes)node.stop();sound.on=false}$('play').textContent='Çal'}
+
+// Çalınacak parçalar: şarkıdaki yeri, hızı ve kaç saniye sonra başlayacağı. Yeri aranan satırın her yanı yavaş çalar.
+function cutPieces(from){
+  const end=sound.buffer.duration,zones=[];
+  if(slow&&tapping)zones.push([0,end]);
+  else if(slow)for(const line of song.lines){
+    const last=zones.at(-1),a=Math.max(0,line.start-1),b=Math.min(end,line.end+.3);
+    if(last&&a-last[1]<1.5)last[1]=Math.max(last[1],b);else zones.push([a,b]);
+  }
+  const pieces=[];
+  let t=from,at=0;
+  const add=(to,rate)=>{if(to>t){pieces.push({from:t,to,rate,at});at+=(to-t)/rate;t=to}};
+  for(const [a,b] of zones){add(a,1);add(b,SLOW)}
+  add(end,1);
+  return pieces;
+}
+function songAt(wait){const p=sound.pieces.findLast(p=>p.at<=wait)??sound.pieces[0];return p?p.from+Math.max(0,wait-p.at)*p.rate:sound.at}
+function waitFor(t){const p=sound.pieces.findLast(p=>p.from<=t)??sound.pieces[0];return p.at+(t-p.from)/p.rate}
+const heard=()=>sound.on?songAt(sound.context.currentTime-sound.zero-(sound.context.outputLatency||0)):sound.at;
+
+// Şarkının perdesi değişmeden uzatılmış hâli: kısa pencereler, birbirine en çok benzediği yerden eklenir.
+async function stretch(song){
+  const rate=song.sampleRate,hop=Math.round(rate*.02),reach=Math.round(rate*.01),step=4;
+  const sides=Array.from({length:song.numberOfChannels},(_,i)=>song.getChannelData(i)),size=song.length;
+  const low=new Float32Array(Math.floor(size/step));
+  for(let i=0;i<low.length;i++){let sum=0;for(const side of sides)for(let k=0;k<step;k++)sum+=side[i*step+k];low[i]=sum}
+  const made=sound.context.createBuffer(sides.length,Math.ceil(size/SLOW)+3*hop,rate),outs=sides.map((_,i)=>made.getChannelData(i));
+  const shape=Float32Array.from({length:2*hop},(_,i)=>.5-.5*Math.cos(Math.PI*i/hop)),span=Math.floor(2*hop/step),far=Math.floor(reach/step);
+  let last=-hop,rest=performance.now();
+  for(let k=0;k*hop<size/SLOW;k++){
+    const want=Math.round(k*hop*SLOW)-hop,next=last+hop;
+    let best=want;
+    if(k>1&&next+2*hop<size){
+      const a=Math.floor(next/step),b=Math.floor(want/step);
+      let most=-Infinity;
+      for(let d=-far;d<=far;d++){
+        const at=b+d;
+        if(at<0||at+span>low.length)continue;
+        let same=0,power=1e-9;
+        for(let i=0;i<span;i+=2){same+=low[a+i]*low[at+i];power+=low[at+i]**2}
+        const score=same/Math.sqrt(power);
+        if(score>most){most=score;best=want+d*step}
+      }
+    }
+    for(let s=0;s<sides.length;s++){const from=sides[s],to=outs[s],o=(k-1)*hop;for(let i=o<0?hop:0;i<2*hop;i++)to[o+i]+=(from[best+i]||0)*shape[i]}
+    last=best;
+    if(performance.now()-rest>30){await new Promise(done=>setTimeout(done));rest=performance.now();if(sound.buffer!==song)return null}
+  }
+  return made;
+}
+async function openSlow(){
+  const song=sound.buffer,mark=busy=>{for(const box of slows){box.disabled=busy;box.nextElementSibling.textContent=busy?'Hazırlanıyor':'Yavaş'}};
+  if(sound.slow)return;
+  if(sound.making?.song!==song){mark(true);sound.making={song,done:stretch(song)}}
+  try{const made=await sound.making.done;if(sound.buffer===song)sound.slow=made}
+  finally{if(sound.buffer===song)mark(false)}
+}
 function click(at){const c=sound.context,o=c.createOscillator(),g=c.createGain();o.frequency.value=1900;g.gain.setValueAtTime(.3,at);g.gain.exponentialRampToValueAtTime(.001,at+.045);o.connect(g).connect(sound.out);o.start(at);o.stop(at+.05)}
 setInterval(()=>{
   if(!sound.on)return;
-  const now=sound.context.currentTime-sound.zero;
-  while(sound.next<sound.beats.length&&sound.beats[sound.next]<now+.15){const t=sound.beats[sound.next++];if(t>=now&&t<sound.stop&&!tapping&&document.querySelector('.tick').checked)click(sound.zero+t)}
+  const wait=sound.context.currentTime-sound.zero,now=songAt(wait);
+  while(sound.next<sound.beats.length&&waitFor(sound.beats[sound.next])<wait+.15){const t=sound.beats[sound.next++],at=waitFor(t);if(at>=wait&&t<sound.stop&&!tapping&&document.querySelector('.tick').checked)click(sound.zero+at)}
   if(now>=Math.min(sound.stop,sound.buffer.duration))halt();
 },30);
 for(const box of document.querySelectorAll('.tick'))box.onchange=()=>{for(const other of document.querySelectorAll('.tick'))other.checked=box.checked};
+const slows=[...document.querySelectorAll('.slow')];
+for(const box of slows)box.onchange=async()=>{
+  const playing=sound.on,to=sound.stop,at=heard();
+  slow=box.checked;
+  for(const other of slows)other.checked=slow;
+  try{await openSound();if(slow)await openSlow()}catch{return fail('Şarkının sesi açılamadı.')}
+  if(sound.on)listen(heard(),sound.stop);else if(playing)listen(at,to);
+};
+// Fareyle basılan kutu odağı bırakır; yoksa boşluk tuşu şarkıyı değil kutuyu açıp kapatır.
+addEventListener('click',e=>{if(e.detail&&e.target.type==='checkbox')e.target.blur()});
 
 // Giriş
 function choose(chosen){if(!chosen)return;file=chosen;$('fileName').textContent=file.name;$('fileHint').textContent='Değiştirmek için başka bir dosya seç'}
@@ -339,7 +417,7 @@ function tune(i){
       help.textContent='Satırı duyduğun an düğmeye ya da boşluk tuşuna bas.';
       return listen(Math.max(0,(song.lines[i-1]?.start??song.lines[i].start-8)-1),(song.lines[i+1]?.end??song.duration));
     }
-    const at=heard()-.12;
+    const at=heard()-.12*(slow?SLOW:1);
     halt();tapping=false;help.textContent='Satır burada yeniden aranıyor, birkaç saniye sürer.';
     for(const b of row.children)b.disabled=true;
     if(await change('place',{line:i,at})){if(i<song.lines.length){pick=i;drawSheet();around(song.lines[i])}}
