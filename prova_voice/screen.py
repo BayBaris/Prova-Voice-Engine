@@ -9,10 +9,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
+from .ends import LEAST
 from .languages import LANGUAGES
 from .lyrics import read_lyrics, restamp
 from .mapper import map_song
-from .review import doubtful_lines, follow_checks, match_checks, read_checks, vocal_shape, write_checks
+from .review import apply_checks, doubtful_lines, follow_checks, match_checks, read_checks, vocal_shape, write_checks
 from .song_folder import SOUNDS, add_song, plain_name, prepare
 from .song_map import write_map
 from .sound import read_tags
@@ -106,18 +107,26 @@ class Desk:
     def show(self, name):
         folder = self.folder(name)
         song = read_map(folder)
-        stamp = (folder / "work/vocals.wav").stat().st_mtime
-        if self.shapes.get(name, (None,))[0] != stamp:
-            self.shapes[name] = stamp, listen(folder / "work/vocals.wav"), vocal_shape(folder)
-        _, voice, shape = self.shapes[name]
+        voice, shape = self.hear(folder)
         seen = match_checks(read_placed(folder), read_checks(folder))
         doubts = [index for index in doubtful_lines(song, voice) if index not in seen]
         return {"song": song, "shape": shape, "doubts": doubts, "folder": str(folder)}
 
-    def check(self, name, index, by=0.0, at=None):
-        """Satırı bakılmış sayar, istenirse satırı ya da içindeki bir kelimeyi kaydırır; haritanın yeni hâlini verir."""
+    def hear(self, folder):
+        """Şarkının vokali ve ekrandaki çizimi; dosya değişmedikçe bir kez okunur."""
+        stamp = (folder / "work/vocals.wav").stat().st_mtime
+        if self.shapes.get(folder.name, (None,))[0] != stamp:
+            self.shapes[folder.name] = stamp, listen(folder / "work/vocals.wav"), vocal_shape(folder)
+        return self.shapes[folder.name][1:]
+
+    def check(self, name, index, by=0.0, at=None, long=None):
+        """Satırı bakılmış sayar, istenirse satırı ya da içindeki bir kelimeyi kaydırır; haritanın yeni hâlini verir.
+
+        long, kelimenin son hecesinin başından kaç saniye sonra biteceğidir."""
         if not abs(by) <= 5:
             raise ValueError("Kaydırma en çok 5 saniye olabilir.")
+        if long is not None and (at is None or not LEAST <= long <= 60):
+            raise ValueError("Kelime bu kadar kısa ya da uzun olamaz.")
         with self.lock:
             folder = self.folder(name)
             song, checks = read_placed(folder), read_checks(folder)
@@ -135,9 +144,11 @@ class Desk:
                     move = {"word": at, "text": word["text"], "by": 0.0}
                     moves.append(move)
                 move["by"] = round(move["by"] + by, 3)
+                if long is not None:
+                    move["long"] = round(long, 3)
             else:
                 check["by"] = round(check["by"] + by, 3)
-            if len(follow_checks(song, checks)) > lost:
+            if len(apply_checks(song, checks, self.hear(folder)[0])) > lost:
                 raise ValueError(f"{'Kelime' if word else 'Satır'} daha fazla kaymıyor, komşusunun sözüne giriyor.")
             write_checks(folder, checks)
             write_map(folder / "map.json", song)
@@ -257,7 +268,7 @@ def make_handler(desk):
                 desk.start(str(data.get("lyrics", "")), data.get("language"), str(data.get("title", "")).strip())
                 return self.send(200, {})
             if len(parts) == 3 and parts[0] == "songs" and parts[2] == "check":
-                return self.send(200, desk.check(parts[1], data.get("line"), float(data.get("by", 0)), data.get("word")))
+                return self.send(200, desk.check(parts[1], data.get("line"), float(data.get("by", 0)), data.get("word"), None if data.get("long") is None else float(data["long"])))
             if len(parts) == 3 and parts[0] == "songs" and parts[2] == "place":
                 return self.send(200, desk.place(parts[1], data.get("line"), float(data["at"])))
             raise LookupError(url.path)

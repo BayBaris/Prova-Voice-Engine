@@ -27,17 +27,19 @@ section.on{display:flex}
 .error{color:var(--scan)}
 .error:empty{display:none}
 
-.top{display:flex;align-items:center;gap:20px;padding:16px 28px}
+.top{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,auto) minmax(max-content,1fr);align-items:center;gap:24px;padding:14px 28px}
 .top h2{font-size:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.top .rest{margin-left:auto;display:flex;align-items:center;gap:20px;flex:none}
+.top .side,.top .rest{display:flex;align-items:center;gap:20px}
+.top .rest{justify-content:flex-end}
+.brand{font:700 21px/1 "Chakra Petch",sans-serif;color:var(--ink);text-decoration:none;white-space:nowrap}
+.brand i{font-style:normal;color:#EE3A4D}
 .top label{display:flex;gap:8px;align-items:center;cursor:pointer}
 .top input[type=checkbox]{accent-color:var(--teal);width:17px;height:17px}
 .loud{display:flex;gap:10px;align-items:center}
 .loud input{width:130px;accent-color:var(--teal);cursor:pointer}
 .loud .num{min-width:42px}
 
-#give{justify-content:center}
-.give{display:grid;grid-template-columns:380px 1fr;gap:56px;max-width:1120px;width:100%;margin:0 auto;padding:32px}
+.give{display:grid;grid-template-columns:380px 1fr;gap:56px;max-width:1120px;width:100%;margin:auto;padding:32px}
 .give h1{font-size:40px;line-height:1.1;margin-bottom:28px}
 .drop{display:block;border:2px dashed #465063;border-radius:8px;padding:28px;margin-bottom:18px;cursor:pointer;overflow-wrap:anywhere}
 .drop:hover,.drop.over,.drop:focus-within{border-color:var(--teal)}
@@ -87,15 +89,12 @@ section.on{display:flex}
 #card .path code{display:block;color:var(--ink);font:500 15px Inter,sans-serif;margin-top:4px;user-select:all;overflow-wrap:anywhere}
 
 #sheet{background:var(--ink);color:var(--ground)}
-#sheet .top{border-bottom:1px solid #d5d1c7;position:sticky;top:0;background:var(--ink);z-index:2}
-#sheet .solid{background:var(--deep)}
-#sheet .plain{border-color:#bdb8ab}
-#sheet .plain:hover:enabled{border-color:var(--ground)}
-#sheet .link{color:#4d515b}
-#sheet .link:hover{color:var(--ground)}
-#sheet .error{color:var(--deep);margin-top:12px}
-#sheet .clock{color:#5b5f69}
-#sheet .loud input{accent-color:var(--deep)}
+#sheet .top{position:sticky;top:0;background:var(--ground);color:var(--ink);z-index:2}
+#sheet .clock{color:var(--soft);min-width:58px}
+#verses .solid{background:var(--deep)}
+#verses .plain{border-color:#bdb8ab}
+#verses .plain:hover:enabled{border-color:var(--ground)}
+#verses .error{color:var(--deep);margin-top:12px}
 #verses{width:min(960px,100%);margin:0 auto;padding:24px 28px 50vh}
 .verse{display:grid;grid-template-columns:92px 1fr 200px;gap:0 12px;align-items:baseline;padding:8px 0;width:100%;text-align:left}
 .verse .num{color:#6b6e76}
@@ -104,8 +103,13 @@ section.on{display:flex}
 .verse .aside{color:var(--deep);font-size:14px;line-height:1.35}
 .verse:hover .num{color:var(--ground)}
 .tune{margin:4px 0 16px 104px;background:#fff;border-radius:8px;padding:16px}
-.wave{position:relative;touch-action:pan-y}
-.wave canvas{width:100%;height:76px;display:block}
+.wave{position:relative;isolation:isolate;touch-action:pan-y}
+.wave canvas{width:100%;height:76px;display:block;position:relative;pointer-events:none}
+.wave .span{position:absolute;bottom:0;height:76px;background:#d3f0ec;z-index:-1}
+.wave .tail{height:76px;width:10px;margin-left:-10px;padding:0;border-left:0;border-right:3px solid #1b9c90;z-index:2}
+.wave .tail::before{display:none}
+.wave .tail.joined:not(:hover,:focus-visible,.held){border-right-color:transparent}
+.wave .tail.held{border-left-width:0;border-right-color:var(--ground)}
 .wave .head{position:absolute;height:76px;bottom:0;width:2px;background:#0D0F14;pointer-events:none}
 .wave button{position:absolute;bottom:0;border-left:2px solid var(--deep);padding:0 14px 0 5px;text-align:left;font-weight:600;font-size:15px;line-height:20px;white-space:nowrap;cursor:ew-resize;display:flex;align-items:flex-start;touch-action:none}
 .wave button::before{content:'';position:absolute;left:-10px;top:0;bottom:0;width:10px}
@@ -119,6 +123,7 @@ section.on{display:flex}
 </head>
 <body>
 <section id="give" class="on">
+  <div class="top"><a class="brand" href="/">Prova <i>Voice Engine</i></a></div>
   <form class="give">
     <div>
       <h1>Şarkıyı ver, sözleri yapıştır.</h1>
@@ -140,13 +145,13 @@ section.on{display:flex}
 <section id="wait"><h1 id="step"></h1><div class="run"><i></i></div><p>NVIDIA ekran kartıyla bir iki dakika, kartsız daha uzun sürer. Pencereyi açık bırak.</p><div class="slot"></div></section>
 
 <section id="ask">
-  <div class="top"><h2 class="title"></h2><div class="rest"><div class="slot"></div><label title="Sözlere bir saniye kala yavaşlar, sözsüz yerler normal akar"><input type="checkbox" class="slow"><span>Yavaş</span></label><label><input type="checkbox" class="tick" checked>Hecelerde tık</label><button class="link" id="toSheet">Bütün satırlar</button></div></div>
+  <div class="top"><div class="side"><a class="brand" href="/" title="Ana sayfaya dön">Prova <i>Voice Engine</i></a></div><h2 class="title"></h2><div class="rest"><div class="slot"></div><label title="Sözlere bir saniye kala yavaşlar, sözsüz yerler normal akar"><input type="checkbox" class="slow"><span>Yavaş</span></label><label><input type="checkbox" class="tick" checked>Hecelerde tık</label><button class="link" id="toSheet">Bütün satırlar</button></div></div>
   <div id="steps"></div>
   <div id="card"></div>
 </section>
 
 <section id="sheet">
-  <div class="top"><button class="plain" id="play">Çal</button><h2 class="title"></h2><span class="num clock"></span><div class="rest"><div class="slot"></div><label title="Sözlere bir saniye kala yavaşlar, sözsüz yerler normal akar"><input type="checkbox" class="slow"><span>Yavaş</span></label><label><input type="checkbox" class="tick" checked>Hecelerde tık</label><button class="link" id="toAsk"></button><button class="solid save">.lrc kaydet</button></div></div>
+  <div class="top"><div class="side"><a class="brand" href="/" title="Ana sayfaya dön">Prova <i>Voice Engine</i></a><button class="plain" id="play">Çal</button><span class="num clock"></span></div><h2 class="title"></h2><div class="rest"><div class="slot"></div><label title="Sözlere bir saniye kala yavaşlar, sözsüz yerler normal akar"><input type="checkbox" class="slow"><span>Yavaş</span></label><label><input type="checkbox" class="tick" checked>Hecelerde tık</label><button class="link" id="toAsk"></button><button class="solid save">.lrc kaydet</button></div></div>
   <div id="verses"></div>
 </section>
 
@@ -337,14 +342,17 @@ async function listOlder(){
   $('older').hidden=!songs.length;
   $('older').lastElementChild.replaceChildren(...songs.map(s=>{const b=make('button','',s.title);b.type='button';b.onclick=()=>open(s.name).catch(error=>$('giveError').textContent=error.message);return b}));
 }
-async function open(next){
+async function open(next,moved=true){
   const data=await call('/songs/'+next);
   halt();
   name=next;take(data);total=doubts.length;pick=-1;
   for(const t of document.querySelectorAll('.title'))t.textContent=song.title;
-  history.replaceState(null,'','#'+name);
+  if(moved&&location.hash!=='#'+name)history.pushState(null,'','#'+name);
   toAsk();
 }
+function home(){halt();show('give');scrollTo(0,0);listOlder().catch(()=>{})}
+for(const b of document.querySelectorAll('.brand'))b.onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();if(location.hash)history.pushState(null,'','/');home()};
+addEventListener('popstate',()=>{if(view==='wait')return;if(location.hash.length>1)open(location.hash.slice(1),false).catch(home);else home()});
 function take(data){song=data.song;if(data.shape){shape=data.shape;doubts=data.doubts;place=data.folder}}
 
 function spell(box,line){
@@ -404,7 +412,7 @@ function drawSheet(){
   scrollTo(0,at);
 }
 function tune(i){
-  const box=make('div','tune'),wave=make('div','wave'),row=make('div','answers'),hint='Kayan kelimeyi çizgisinden tutup sesin başladığı yere taşı.',help=make('p','',hint),error=make('p','error');
+  const box=make('div','tune'),wave=make('div','wave'),row=make('div','answers'),hint='Kayan kelimeyi çizgisinden tutup sesin başladığı yere taşı. Boyalı yer kelimenin sürdüğü kadardır, sağ kenarı da tutulup taşınır.',help=make('p','',hint),error=make('p','error');
   error.setAttribute('role','alert');
   const button=(text,act)=>{const b=make('button','plain',text);b.onclick=act;row.append(b);return b};
   const nudge=async by=>{if(await change('check',{line:i,by})){doubts=doubts.filter(d=>d!==i);drawSheet();around(song.lines[i])}};
@@ -445,26 +453,30 @@ function drawWave(wave,i){
     const at=x(word.start),free=rows.findIndex(end=>end<=at),row=free<0?rows.indexOf(Math.min(...rows)):free;
     rows[row]=at+grip.offsetWidth-8;
     grip.style.left=at+'px';grip.style.top=row*21+'px';
-    hold(grip,i,k,w/(to-from));
+    const scale=w/(to-from),last=word.syllables.at(-1).start,late=last-word.start;
+    const before=line.words[k-1]??song.lines[i-1]?.words.at(-1),after=line.words[k+1]??song.lines[i+1]?.words[0];
+    hold(grip,scale,(before?before.syllables.at(-1).start+.05:0)-word.start,(after?.start??song.duration)-.05-late-word.start,by=>{grip.style.left=at+by*scale+'px'},by=>settle({word:k,by}));
+    const span=make('div','span'),tail=make('button','tail'+(after&&after.start-word.end<.01?' joined':'')),stop=x(word.end);
+    tail.dataset.k='son'+k;tail.setAttribute('aria-label',`${word.text} kelimesinin sonu, sağ ve sol okla taşınır`);
+    const paint=by=>{tail.style.left=stop+by*scale+'px';span.style.left=at+'px';span.style.width=stop+by*scale-at+'px'};
+    paint(0);wave.append(span,tail);
+    hold(tail,scale,last+.08-word.end,(after?.start??song.duration)-word.end,paint,by=>settle({word:k,long:word.end+by-last}));
   });
+  async function settle(data){
+    const key=document.activeElement?.dataset?.k;
+    if(!await change('check',{line:i,...data}))return false;
+    doubts=doubts.filter(d=>d!==i);drawSheet();
+    requestAnimationFrame(()=>rowOf(i).nextElementSibling.querySelector(`[data-k="${key}"]`)?.focus({preventScroll:true}));
+    around(song.lines[i]);
+    return true;
+  }
   wave.style.paddingTop=rows.filter(Boolean).length*21+6+'px';
 }
-function hold(grip,i,k,scale){
-  const words=song.lines[i].words,word=words[k],late=word.syllables.at(-1).start-word.start;
-  const before=words[k-1]??song.lines[i-1]?.words.at(-1),after=words[k+1]??song.lines[i+1]?.words[0];
-  const least=(before?before.syllables.at(-1).start+.05:0)-word.start,most=(after?.start??song.duration)-.05-late-word.start;
-  const left=parseFloat(grip.style.left);
+// Bir çizgiyi fareyle ya da oklarla, least ile most saniye arasında taşıtır; bırakılınca keep çağrılır.
+function hold(grip,scale,least,most,paint,keep){
   let by=0,from=0,timer;
-  const move=to=>{by=Math.round(Math.max(Math.min(least,0),Math.min(Math.max(most,0),to))*1000)/1000;grip.style.left=left+by*scale+'px'};
-  const drop=async()=>{
-    grip.classList.remove('held');
-    if(!by)return;
-    if(await change('check',{line:i,word:k,by})){
-      doubts=doubts.filter(d=>d!==i);drawSheet();
-      requestAnimationFrame(()=>rowOf(i).nextElementSibling.querySelector(`[data-k="${k}"]`)?.focus({preventScroll:true}));
-      around(song.lines[i]);
-    }else move(0);
-  };
+  const move=to=>{by=Math.round(Math.max(Math.min(least,0),Math.min(Math.max(most,0),to))*1000)/1000;paint(by)};
+  const drop=async()=>{grip.classList.remove('held');if(by&&!await keep(by))move(0)};
   grip.onpointerdown=e=>{if(busy||e.button)return;clearTimeout(timer);grip.setPointerCapture(e.pointerId);grip.classList.add('held');from=e.clientX-by*scale};
   grip.onpointermove=e=>{if(grip.hasPointerCapture(e.pointerId))move((e.clientX-from)/scale)};
   grip.onpointerup=drop;
@@ -479,7 +491,7 @@ function drawShape(canvas,line,from,to){
   const r=devicePixelRatio||1,w=canvas.clientWidth,h=canvas.clientHeight,c=canvas.getContext('2d');
   canvas.width=w*r;canvas.height=h*r;c.scale(r,r);
   const x=t=>(t-from)/(to-from)*w;
-  c.fillStyle='#a9a599';
+  c.fillStyle='#a09c90';
   for(let px=0;px<w;px+=4){const a=Math.max(0,Math.floor((from+px/w*(to-from))*50)),b=Math.max(a+1,Math.floor((from+(px+4)/w*(to-from))*50)),k=Math.max(3,Math.max(0,...shape.slice(a,b))/100*h);c.fillRect(px,(h-k)/2,2.5,k)}
   c.fillStyle='#BC1F31';
   for(const word of line.words)for(const s of word.syllables.slice(1))c.fillRect(x(s.start),h*.18,1.5,h*.64);
@@ -518,7 +530,7 @@ let singing=-1;
 })();
 show('give');
 listOlder().catch(()=>{});
-if(location.hash.length>1)open(location.hash.slice(1)).catch(()=>{});
+if(location.hash.length>1)open(location.hash.slice(1),false).catch(()=>{});
 </script>
 </body>
 </html>

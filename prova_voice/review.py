@@ -2,9 +2,9 @@ import json
 
 import numpy as np
 
+from .ends import set_end, settle_ends
 from .voice import listen
 
-SAME = 0.006
 NEAR = 0.5
 APART = 0.05
 UNSURE = 0.7
@@ -43,7 +43,7 @@ def follow_checks(song, checks):
     found = match_checks(song, checks)
     lost = [check for check in checks if not any(check is each for each in found.values())]
     moves = [(check, shift_line, (index, check["by"])) for index, check in found.items() if check["by"]]
-    moves += [(check, shift_word, (index, move["word"], move["by"], move["text"])) for index, check in found.items() for move in check.get("words", [])]
+    moves += [(check, shift_word, (index, move["word"], move["by"], move["text"])) for index, check in found.items() for move in check.get("words", []) if move["by"]]
     # Bir kaydırmanın yeri, komşusu kaydırılınca açılabilir; bu yüzden sığmayan yeniden denenir.
     while moves:
         waiting = [move for move in moves if not move[1](song, *move[2])]
@@ -52,6 +52,19 @@ def follow_checks(song, checks):
         moves = waiting
     lost += [check for check, *_ in moves]
     return [check for check in checks for each in lost if each is check]
+
+
+def apply_checks(song, checks, voice):
+    """Kaydırmaları işler, bitişleri yeniden bulur, elle verilen bitişleri koyar; yerine oturmayan kaydırmaları verir."""
+    found = match_checks(song, checks)
+    lost = follow_checks(song, checks)
+    settle_ends(song, voice)
+    for index, check in found.items():
+        words = song["lines"][index]["words"]
+        for move in check.get("words", []):
+            if "long" in move and move["word"] < len(words) and words[move["word"]]["text"] == move["text"]:
+                set_end(song, index, move["word"], move["long"])
+    return lost
 
 
 def shift_line(song, index, by):
@@ -66,10 +79,6 @@ def shift_line(song, index, by):
         return False
     for part in (line, *line["words"], *(syllable for word in line["words"] for syllable in word["syllables"])):
         part["start"], part["end"] = round(part["start"] + by, 3), round(part["end"] + by, 3)
-    if before:
-        cut_end(before, line["start"])
-    if after:
-        cut_end(line, after["start"])
     return True
 
 
@@ -85,28 +94,11 @@ def shift_word(song, index, at, by, text):
     first, last = word["start"] + by, word["syllables"][-1]["start"] + by
     if first < (before["syllables"][-1]["start"] + APART if before else 0) or last > (after["start"] if after else song["duration"]) - APART:
         return False
-    # Bitişik söylenen kelimeler taşınınca da bitişik kalır.
-    joined_before = at > 0 and word["start"] - before["end"] < SAME
-    joined_after = at + 1 < len(words) and after["start"] - word["end"] < SAME
     for part in word["syllables"]:
         part["start"], part["end"] = round(part["start"] + by, 3), round(part["end"] + by, 3)
     word["start"], word["trust"] = word["syllables"][0]["start"], 1.0
-    limit = after["start"] if after else song["duration"]
-    end_word(word, limit if joined_after else min(word["syllables"][-1]["end"], limit))
-    if before:
-        end_word(before, word["start"] if joined_before else min(before["end"], word["start"]))
-        lines[index - (at == 0)]["end"] = lines[index - (at == 0)]["words"][-1]["end"]
-    lines[index]["start"], lines[index]["end"] = words[0]["start"], words[-1]["end"]
+    lines[index]["start"] = words[0]["start"]
     return True
-
-
-def end_word(word, end):
-    word["end"] = word["syllables"][-1]["end"] = end
-
-
-def cut_end(line, limit):
-    for part in (line, line["words"][-1], line["words"][-1]["syllables"][-1]):
-        part["end"] = min(part["end"], limit)
 
 
 def vocal_shape(folder, rate=50):

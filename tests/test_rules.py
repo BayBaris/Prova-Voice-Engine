@@ -4,21 +4,23 @@ import sys
 import tempfile
 import threading
 import unittest
+import wave
 from pathlib import Path
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from prova_voice.ends import settle_ends
 from prova_voice.fixes import fix_words
 from prova_voice.languages import LANGUAGES
 from prova_voice.lyrics import has_stamps, read_lyrics, read_plain, restamp, write_lyrics
 from prova_voice.mapper import drop_late_words
 from prova_voice.placing import LETTER, find_marks
-from prova_voice.review import doubtful_lines, follow_checks, match_checks
+from prova_voice.review import apply_checks, doubtful_lines, follow_checks, match_checks
 from prova_voice.screen import Desk, Server, make_handler
 from prova_voice.song_folder import add_song, plain_name
 from prova_voice.song_map import cut_word, find_faults, make_map, write_map
-from prova_voice.voice import SEC, Voice
+from prova_voice.voice import RATE, SEC, Voice
 from prova_voice.words import Word
 
 ENGLISH = LANGUAGES["en"]
@@ -40,6 +42,13 @@ def read(text):
 def two_lines():
     lines = [[Word("you", 1.0, 2.9, [1.0] * 3, 0.9)], [Word("me", 3.0, 4.0, [3.0] * 2, 0.9)]]
     return make_map("x", {"title": "", "artist": ""}, ENGLISH, 5.0, lines, [0.0, 0.5], 4)
+
+
+def hum(*notes, seconds=5):
+    """Verilen aralıklarda (başlangıç, bitiş, ses gücü) duyulan düz bir ses."""
+    at = np.arange(seconds * RATE) / RATE
+    loud = sum(((at >= start) & (at < end)) * power for start, end, power in notes)
+    return (np.sin(2 * np.pi * 220 * at) * loud).astype(np.float32)
 
 
 def one_line():
@@ -129,9 +138,10 @@ class Rules(unittest.TestCase):
     def testShiftMovesWholeLine(self):
         song = two_lines()
         self.assertEqual(follow_checks(song, [{"start": 3.0, "by": -0.2}]), [])
+        settle_ends(song, Voice(hum((1, 5, .5)), None, None))
         self.assertEqual([line["start"] for line in song["lines"]], [1.0, 2.8])
-        self.assertEqual(song["lines"][1]["words"][0]["syllables"][0]["start"], 2.8)
         self.assertEqual(song["lines"][0]["end"], 2.8)
+        self.assertEqual(song["lines"][1]["words"][0]["syllables"][0]["start"], 2.8)
         self.assertEqual(find_faults(song), [])
 
     def testShiftStopsAtNeighbour(self):
@@ -147,7 +157,8 @@ class Rules(unittest.TestCase):
     def testWordMovesAlone(self):
         song = one_line()
         self.assertEqual(follow_checks(song, [{"start": 1.0, "by": 0.0, "words": [{"word": 1, "text": "love", "by": 0.4}]}]), [])
-        self.assertEqual([(word["start"], word["end"]) for word in song["lines"][0]["words"]], [(1.0, 2.4), (2.4, 3.0), (3.0, 3.5)])
+        settle_ends(song, Voice(hum((1, 5, .5)), None, None))
+        self.assertEqual([(word["start"], word["end"]) for word in song["lines"][0]["words"]], [(1.0, 2.4), (2.4, 3.0), (3.0, 5.0)])
         self.assertEqual(song["lines"][0]["words"][1]["syllables"], [{"text": "love", "start": 2.4, "end": 3.0}])
         self.assertEqual(find_faults(song), [])
 
@@ -173,8 +184,13 @@ class Rules(unittest.TestCase):
             desk, folder = Desk(Path(place)), Path(place) / "x"
             (folder / "work").mkdir(parents=True)
             (folder / "song.json").write_text("{}", encoding="utf-8")
-            for name in ("map.json", "work/placed.json"):
-                write_map(folder / name, one_line())
+            sound = hum((1, 1.9, .5), (2, 2.7, .5), (3, 4, .5))
+            with wave.open(str(folder / "work/vocals.wav"), "wb") as file:
+                file.setparams((1, 2, RATE, 0, "NONE", ""))
+                file.writeframes((sound * 32767).astype("<i2").tobytes())
+            first = one_line()
+            write_map(folder / "work/placed.json", first)
+            settle_ends(first, Voice(sound, None, None))
             self.assertEqual(desk.check("x", 0, -0.9, 1)["song"]["lines"][0]["words"][0]["end"], 1.1)
             with self.assertRaisesRegex(ValueError, "Kelime"):
                 desk.check("x", 0, -0.2, 1)
@@ -183,8 +199,36 @@ class Rules(unittest.TestCase):
             desk.check("x", 0, -0.5)
             made = json.loads((folder / "map.json").read_text(encoding="utf-8"))
             made["lines"][0]["words"][1]["trust"] = 0.9
-            self.assertEqual(made, one_line())
+            self.assertEqual(made, first)
             desk.close()
+
+    def testEndFollowsTheVoice(self):
+        song = one_line()
+        settle_ends(song, Voice(hum((1, 1.5, .5), (2, 3, .5), (3, 4.4, .5), (4.4, 5, .02)), None, None))
+        ends = [word["end"] for word in song["lines"][0]["words"]]
+        self.assertAlmostEqual(ends[0], 1.5, delta=0.03)
+        self.assertEqual(ends[1], 3.0)
+        self.assertAlmostEqual(ends[2], 4.4, delta=0.03)
+        self.assertEqual(song["lines"][0]["end"], ends[2])
+
+    def testHandEndWins(self):
+        voice = Voice(hum((1, 5, .5)), None, None)
+        for word, text, long, end in ((2, "you", 1.2, 4.2), (1, "love", 0.5, 2.5), (1, "love", 9.0, 3.0), (2, "me", 1.2, 5.0)):
+            song = one_line()
+            self.assertEqual(apply_checks(song, [{"start": 1.0, "by": 0.0, "words": [{"word": word, "text": text, "by": 0.0, "long": long}]}], voice), [])
+            self.assertEqual(song["lines"][0]["words"][word]["end"], end)
+            self.assertEqual(song["lines"][0]["end"], song["lines"][0]["words"][-1]["end"])
+
+    def testOpeningConsonantIsNoEnd(self):
+        song = one_line()
+        settle_ends(song, Voice(hum((1, 1.04, .3), (1.08, 1.8, .5), (2, 2.02, .1), (2.07, 2.6, .5), (3, 4, .5)), None, None))
+        for word, end in zip(song["lines"][0]["words"], (1.8, 2.6, 4.0)):
+            self.assertAlmostEqual(word["end"], end, delta=0.03)
+
+    def testSilentWordKeepsAShortEnd(self):
+        song = one_line()
+        settle_ends(song, Voice(np.zeros(5 * RATE, np.float32), None, None))
+        self.assertEqual(find_faults(song), [])
 
     def testUnclearLinesAreDoubtful(self):
         song = two_lines()

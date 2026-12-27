@@ -8,7 +8,7 @@ from .languages import LANGUAGES
 from .lyrics import read_lyrics
 from .placing import correct_marks, place_lines
 from .repeats import agree, match_repeats, place_chants
-from .review import doubtful_lines, follow_checks, match_checks, read_checks
+from .review import apply_checks, doubtful_lines, match_checks, read_checks
 from .song_map import find_faults, make_map, write_map
 from .syllables import settle_syllables
 from .voice import RATE, listen
@@ -56,7 +56,7 @@ def map_song(folder):
     write_map(folder / "work/placed.json", song)
     checks = read_checks(folder)
     seen = match_checks(song, checks)
-    for check in follow_checks(song, checks):
+    for check in apply_checks(song, checks, voice):
         print(f"checks.json: {check['start']:.2f} sn'deki kaydırma uygulanamadı")
     write_map(folder / "map.json", song)
     print(f"{folder.name}: {len(lines)} satır, {sum(map(len, lines))} kelime, tempo {60 / step / split:.1f}, "
