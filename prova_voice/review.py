@@ -26,19 +26,32 @@ def write_checks(folder, checks):
     (folder / "checks.json").write_text(json.dumps(sorted(checks, key=lambda check: check["start"]), indent=1) + "\n", encoding="utf-8")
 
 
-def follow_checks(song, checks):
-    """Elle verilen kaydırmaları haritaya işler; artık karşılığı olmayanları verir."""
+def match_checks(song, checks):
+    """Kayıtları, motorun yerleştirdiği haritada başlangıcı en yakın olan satırlarla eşler."""
     starts = [line["start"] for line in song["lines"]]
-    lost = []
+    found = {}
     for check in checks:
-        index = min(range(len(starts)), key=lambda index: abs(starts[index] - check["start"]))
-        if abs(starts[index] - check["start"]) > NEAR or not shift_line(song, index, check["by"]):
-            lost.append(check)
-    return lost
+        away = [abs(start - check["start"]) for start in starts]
+        index = int(np.argmin(away))
+        if away[index] <= NEAR and (index not in found or away[index] < abs(starts[index] - found[index]["start"])):
+            found[index] = check
+    return found
 
 
-def find_check(checks, start):
-    return next((check for check in checks if abs(check["start"] + check["by"] - start) < SAME), None)
+def follow_checks(song, checks):
+    """Elle verilen kaydırmaları haritaya işler; yerine oturmayan her kaydırmanın kaydını verir."""
+    found = match_checks(song, checks)
+    lost = [check for check in checks if not any(check is each for each in found.values())]
+    moves = [(check, shift_line, (index, check["by"])) for index, check in found.items() if check["by"]]
+    moves += [(check, shift_word, (index, move["word"], move["by"], move["text"])) for index, check in found.items() for move in check.get("words", [])]
+    # Bir kaydırmanın yeri, komşusu kaydırılınca açılabilir; bu yüzden sığmayan yeniden denenir.
+    while moves:
+        waiting = [move for move in moves if not move[1](song, *move[2])]
+        if len(waiting) == len(moves):
+            break
+        moves = waiting
+    lost += [check for check, *_ in moves]
+    return [check for check in checks for each in lost if each is check]
 
 
 def shift_line(song, index, by):
@@ -58,6 +71,37 @@ def shift_line(song, index, by):
     if after:
         cut_end(line, after["start"])
     return True
+
+
+def shift_word(song, index, at, by, text):
+    """Kelimeyi heceleriyle kaydırır; komşu kelimeye girecekse ya da kelime artık orada değilse dokunmaz ve False verir."""
+    lines = song["lines"]
+    words = lines[index]["words"]
+    if at >= len(words) or words[at]["text"] != text:
+        return False
+    word = words[at]
+    before = words[at - 1] if at else lines[index - 1]["words"][-1] if index else None
+    after = words[at + 1] if at + 1 < len(words) else lines[index + 1]["words"][0] if index + 1 < len(lines) else None
+    first, last = word["start"] + by, word["syllables"][-1]["start"] + by
+    if first < (before["syllables"][-1]["start"] + APART if before else 0) or last > (after["start"] if after else song["duration"]) - APART:
+        return False
+    # Bitişik söylenen kelimeler taşınınca da bitişik kalır.
+    joined_before = at > 0 and word["start"] - before["end"] < SAME
+    joined_after = at + 1 < len(words) and after["start"] - word["end"] < SAME
+    for part in word["syllables"]:
+        part["start"], part["end"] = round(part["start"] + by, 3), round(part["end"] + by, 3)
+    word["start"], word["trust"] = word["syllables"][0]["start"], 1.0
+    limit = after["start"] if after else song["duration"]
+    end_word(word, limit if joined_after else min(word["syllables"][-1]["end"], limit))
+    if before:
+        end_word(before, word["start"] if joined_before else min(before["end"], word["start"]))
+        lines[index - (at == 0)]["end"] = lines[index - (at == 0)]["words"][-1]["end"]
+    lines[index]["start"], lines[index]["end"] = words[0]["start"], words[-1]["end"]
+    return True
+
+
+def end_word(word, end):
+    word["end"] = word["syllables"][-1]["end"] = end
 
 
 def cut_end(line, limit):

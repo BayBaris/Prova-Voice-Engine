@@ -22,7 +22,7 @@ Bir ses dosyası ve sözleri yeter. Ekranla eklemek için:
 uv run prova-voice screen
 ```
 
-Tarayıcıda yalnız bu bilgisayardan açılan bir sayfa gelir: ses dosyası seçilir, sözler yapıştırılır, araç satırları sese yerleştirir. Sonra yalnız emin olmadığı satırları çalıp sorar. "Bütün satırlar" sayfasında her satır dinlenir, erkene ya da geçe alınır; bambaşka yere düşmüş satır, duyulduğu an basılarak yeniden aratılır. Ses yüksekliği şarkı başlamadan da ayarlanır ve hatırlanır; ilk açılışta düşüktür. Sonuç `.lrc` olarak kaydedilir, oyuna gidecek harita ve ses de `songs/` altındaki şarkı klasöründe durur.
+Tarayıcıda yalnız bu bilgisayardan açılan bir sayfa gelir: ses dosyası seçilir, sözler yapıştırılır, araç satırları sese yerleştirir. Sonra yalnız emin olmadığı satırları çalıp sorar. "Bütün satırlar" sayfasında her satır dinlenir, erkene ya da geçe alınır. Satırın içinde tek bir kelime kaymışsa ses çizimindeki çizgisinden tutulup taşınır; bambaşka yere düşmüş satır, duyulduğu an basılarak yeniden aratılır. Ses yüksekliği şarkı başlamadan da ayarlanır ve hatırlanır; ilk açılışta düşüktür. Sonuç `.lrc` olarak kaydedilir, oyuna gidecek harita ve ses de `songs/` altındaki şarkı klasöründe durur.
 
 Araç her kaymayı fark edemez: denenen beş şarkıda, sözleri düz metin verilince kaymış 60 satırın 48'ini sordu. Baştan sona bir kere dinlemek iyi olur.
 
@@ -68,7 +68,7 @@ Motorun yapısı [docs/engine-structure.html](docs/engine-structure.html), şark
 | `lyrics.lrc` | Satır başlarının zamanını taşıyan sözler |
 | `lyrics.txt` | Söz düz metin verildiyse aslı; `lyrics.lrc` silinirse zamanlar yeniden bulunur |
 | `source.*` | Verilen ses dosyası |
-| `checks.json` | Ekranda bakılan satırlar ve kaydırmaları |
+| `checks.json` | Ekranda bakılan satırlar, satır ve kelime kaydırmaları |
 | `fixes.json` | İsteğe bağlı, elle verilen anlar |
 | `patterns.json` | İsteğe bağlı, elle verilen vuruş kalıpları |
 | `work/` | Ayrılmış sesler ve harf olasılıkları; silinirse `map` yeniden üretir |

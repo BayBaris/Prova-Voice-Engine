@@ -1,4 +1,5 @@
 import http.client
+import json
 import sys
 import tempfile
 import threading
@@ -13,10 +14,10 @@ from prova_voice.languages import LANGUAGES
 from prova_voice.lyrics import has_stamps, read_lyrics, read_plain, restamp, write_lyrics
 from prova_voice.mapper import drop_late_words
 from prova_voice.placing import LETTER, find_marks
-from prova_voice.review import doubtful_lines, find_check, follow_checks
+from prova_voice.review import doubtful_lines, follow_checks, match_checks
 from prova_voice.screen import Desk, Server, make_handler
 from prova_voice.song_folder import add_song, plain_name
-from prova_voice.song_map import cut_word, find_faults, make_map
+from prova_voice.song_map import cut_word, find_faults, make_map, write_map
 from prova_voice.voice import SEC, Voice
 from prova_voice.words import Word
 
@@ -39,6 +40,11 @@ def read(text):
 def two_lines():
     lines = [[Word("you", 1.0, 2.9, [1.0] * 3, 0.9)], [Word("me", 3.0, 4.0, [3.0] * 2, 0.9)]]
     return make_map("x", {"title": "", "artist": ""}, ENGLISH, 5.0, lines, [0.0, 0.5], 4)
+
+
+def one_line():
+    line = [Word("I", 1.0, 2.0, [1.0], 0.9), Word("love", 2.0, 3.0, [2.0] * 4, 0.9), Word("you", 3.0, 3.5, [3.0] * 3, 0.9)]
+    return make_map("x", {"title": "", "artist": ""}, ENGLISH, 5.0, [line], [0.0, 0.5], 4)
 
 
 class Rules(unittest.TestCase):
@@ -134,10 +140,51 @@ class Rules(unittest.TestCase):
         self.assertEqual(follow_checks(song, checks), checks)
         self.assertEqual(song, two_lines())
 
-    def testCheckIsFoundAfterShift(self):
-        checks = [{"start": 3.0, "by": -0.2}]
-        self.assertIs(find_check(checks, 2.8), checks[0])
-        self.assertIsNone(find_check(checks, 3.0))
+    def testNearestCheckOwnsTheLine(self):
+        checks = [{"start": 3.3, "by": -0.2}, {"start": 3.1, "by": 0.1}, {"start": 9.0, "by": 0}]
+        self.assertEqual(match_checks(two_lines(), checks), {1: checks[1]})
+
+    def testWordMovesAlone(self):
+        song = one_line()
+        self.assertEqual(follow_checks(song, [{"start": 1.0, "by": 0.0, "words": [{"word": 1, "text": "love", "by": 0.4}]}]), [])
+        self.assertEqual([(word["start"], word["end"]) for word in song["lines"][0]["words"]], [(1.0, 2.4), (2.4, 3.0), (3.0, 3.5)])
+        self.assertEqual(song["lines"][0]["words"][1]["syllables"], [{"text": "love", "start": 2.4, "end": 3.0}])
+        self.assertEqual(find_faults(song), [])
+
+    def testFirstWordMovesLineStart(self):
+        song = one_line()
+        follow_checks(song, [{"start": 1.0, "by": 0.1, "words": [{"word": 0, "text": "I", "by": 0.2}]}])
+        self.assertEqual((song["lines"][0]["start"], song["lines"][0]["words"][1]["start"]), (1.3, 2.1))
+
+    def testWordStopsAtNeighbour(self):
+        for word, text, by in ((1, "love", 0.97), (1, "love", -0.97), (0, "I", -1.1), (2, "you", 3.0), (1, "hate", 0.1), (7, "you", 0.1)):
+            song, checks = one_line(), [{"start": 1.0, "by": 0.0, "words": [{"word": word, "text": text, "by": by}]}]
+            self.assertEqual(follow_checks(song, checks), checks)
+            self.assertEqual(song, one_line())
+
+    def testNeighbourMakesRoom(self):
+        song = one_line()
+        moves = [{"word": 1, "text": "love", "by": 1.2}, {"word": 2, "text": "you", "by": 1.0}]
+        self.assertEqual(follow_checks(song, [{"start": 1.0, "by": 0.0, "words": moves}]), [])
+        self.assertEqual([word["start"] for word in song["lines"][0]["words"]], [1.0, 3.2, 4.0])
+
+    def testMovingBackRestoresTheMap(self):
+        with tempfile.TemporaryDirectory() as place:
+            desk, folder = Desk(Path(place)), Path(place) / "x"
+            (folder / "work").mkdir(parents=True)
+            (folder / "song.json").write_text("{}", encoding="utf-8")
+            for name in ("map.json", "work/placed.json"):
+                write_map(folder / name, one_line())
+            self.assertEqual(desk.check("x", 0, -0.9, 1)["song"]["lines"][0]["words"][0]["end"], 1.1)
+            with self.assertRaisesRegex(ValueError, "Kelime"):
+                desk.check("x", 0, -0.2, 1)
+            desk.check("x", 0, 0.5)
+            desk.check("x", 0, 0.9, 1)
+            desk.check("x", 0, -0.5)
+            made = json.loads((folder / "map.json").read_text(encoding="utf-8"))
+            made["lines"][0]["words"][1]["trust"] = 0.9
+            self.assertEqual(made, one_line())
+            desk.close()
 
     def testUnclearLinesAreDoubtful(self):
         song = two_lines()

@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 from .languages import LANGUAGES
 from .lyrics import read_lyrics, restamp
 from .mapper import map_song
-from .review import doubtful_lines, find_check, read_checks, shift_line, vocal_shape, write_checks
+from .review import doubtful_lines, follow_checks, match_checks, read_checks, vocal_shape, write_checks
 from .song_folder import SOUNDS, add_song, plain_name, prepare
 from .song_map import write_map
 from .sound import read_tags
@@ -110,29 +110,37 @@ class Desk:
         if self.shapes.get(name, (None,))[0] != stamp:
             self.shapes[name] = stamp, listen(folder / "work/vocals.wav"), vocal_shape(folder)
         _, voice, shape = self.shapes[name]
-        checks = read_checks(folder)
-        checked = [index for index, line in enumerate(song["lines"]) if find_check(checks, line["start"])]
-        doubts = [index for index in doubtful_lines(song, voice) if index not in checked]
+        seen = match_checks(read_placed(folder), read_checks(folder))
+        doubts = [index for index in doubtful_lines(song, voice) if index not in seen]
         return {"song": song, "shape": shape, "doubts": doubts, "folder": str(folder)}
 
-    def check(self, name, index, by=0.0):
-        """Satırı bakılmış sayar, istenirse kaydırır; satırın yeni hâlini verir."""
+    def check(self, name, index, by=0.0, at=None):
+        """Satırı bakılmış sayar, istenirse satırı ya da içindeki bir kelimeyi kaydırır; haritanın yeni hâlini verir."""
         if not abs(by) <= 5:
             raise ValueError("Kaydırma en çok 5 saniye olabilir.")
         with self.lock:
             folder = self.folder(name)
-            song, checks = read_map(folder), read_checks(folder)
+            song, checks = read_placed(folder), read_checks(folder)
             line = pick(song["lines"], index)
-            check = find_check(checks, line["start"])
+            word = None if at is None else pick(line["words"], at)
+            lost = len(follow_checks(read_placed(folder), checks))
+            check = match_checks(song, checks).get(index)
             if not check:
                 check = {"start": line["start"], "by": 0.0}
                 checks.append(check)
-            if by:
-                if not shift_line(song, index, by):
-                    raise ValueError("Satır daha fazla kaymıyor, komşu satırın sözüne giriyor.")
+            if word:
+                moves = check.setdefault("words", [])
+                move = next((move for move in moves if move["word"] == at), None)
+                if not move:
+                    move = {"word": at, "text": word["text"], "by": 0.0}
+                    moves.append(move)
+                move["by"] = round(move["by"] + by, 3)
+            else:
                 check["by"] = round(check["by"] + by, 3)
-                write_map(folder / "map.json", song)
+            if len(follow_checks(song, checks)) > lost:
+                raise ValueError(f"{'Kelime' if word else 'Satır'} daha fazla kaymıyor, komşusunun sözüne giriyor.")
             write_checks(folder, checks)
+            write_map(folder / "map.json", song)
             return {"song": song}
 
     def place(self, name, index, at):
@@ -140,20 +148,22 @@ class Desk:
         with self.lock:
             folder = self.folder(name)
             song, checks = read_map(folder), read_checks(folder)
-            line = pick(song["lines"], index)
+            pick(song["lines"], index)
             language = LANGUAGES[song["language"]]
             lyrics = folder / "lyrics.lrc"
             marks = [start for start, words in read_lyrics(lyrics, language) if words]
             if not (marks[index - 1] if index else -1) < at < (marks[index + 1] if index + 1 < len(marks) else song["duration"]):
                 raise ValueError("Burası komşu satırın yeri. Önce kaymış olan komşu satırı düzelt.")
-            before = lyrics.read_text(encoding="utf-8-sig"), read_map(folder)
+            before = lyrics.read_text(encoding="utf-8-sig"), song, read_placed(folder)
+            old = match_checks(before[2], checks).get(index)
             lyrics.write_text(restamp(lyrics, [at if i == index else None for i in range(len(marks))], language), encoding="utf-8")
-            write_checks(folder, [check for check in checks if check is not find_check(checks, line["start"])])
+            write_checks(folder, [check for check in checks if check is not old])
             try:
                 map_song(folder)
             except Exception:
                 lyrics.write_text(before[0], encoding="utf-8")
                 write_map(folder / "map.json", before[1])
+                write_map(folder / "work/placed.json", before[2])
                 write_checks(folder, checks)
                 raise
         return self.show(name)
@@ -169,10 +179,18 @@ def read_map(folder):
     return json.loads((folder / "map.json").read_text(encoding="utf-8"))
 
 
-def pick(lines, index):
-    if not isinstance(index, int) or not 0 <= index < len(lines):
-        raise ValueError("Böyle bir satır yok.")
-    return lines[index]
+def read_placed(folder):
+    """Elle verilen kaydırmalar işlenmeden önceki harita; kaydırmalar her seferinde bunun üstüne uygulanır."""
+    path = folder / "work/placed.json"
+    if not path.exists():
+        map_song(folder)
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def pick(parts, index):
+    if not isinstance(index, int) or not 0 <= index < len(parts):
+        raise ValueError("Böyle bir satır ya da kelime yok.")
+    return parts[index]
 
 
 def make_handler(desk):
@@ -239,7 +257,7 @@ def make_handler(desk):
                 desk.start(str(data.get("lyrics", "")), data.get("language"), str(data.get("title", "")).strip())
                 return self.send(200, {})
             if len(parts) == 3 and parts[0] == "songs" and parts[2] == "check":
-                return self.send(200, desk.check(parts[1], data.get("line"), float(data.get("by", 0))))
+                return self.send(200, desk.check(parts[1], data.get("line"), float(data.get("by", 0)), data.get("word")))
             if len(parts) == 3 and parts[0] == "songs" and parts[2] == "place":
                 return self.send(200, desk.place(parts[1], data.get("line"), float(data["at"])))
             raise LookupError(url.path)
