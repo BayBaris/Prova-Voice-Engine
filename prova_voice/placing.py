@@ -60,14 +60,14 @@ def at_letter_steps(voice, count):
 
 
 def find_marks(lines, chances, voice, language):
-    """Zamansız sözü bütün şarkıya tek seferde dizer; her satırın başladığı anı ve ne kadar net duyulduğunu verir."""
+    """Zamansız sözü bütün şarkıya tek seferde dizer; her satırın başladığı anı verir."""
     near, coarse = at_letter_steps(voice, len(chances))
     words = [word for line in lines for word in line]
     if len(chances) <= sum(len(language.spell(word)) for word in words):
         raise ValueError("söz şarkıya sığmıyor: şarkı ile söz birbirinin mi?")
-    found, _, trust = place_letters(words, chances, coarse, near, 0, len(chances), language)
+    found, _, _ = place_letters(words, chances, coarse, near, 0, len(chances), language)
     first = np.cumsum([0] + [len(line) for line in lines])
-    return [(round(found[a][0] * LETTER, 2), float(np.mean(trust[a:b]))) for a, b in zip(first, first[1:])]
+    return [round(found[at][0] * LETTER, 2) for at in first[:-1]]
 
 
 def place_lines(lines, chances, voice, language, spare=0.1):

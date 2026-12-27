@@ -12,7 +12,7 @@ from .placing import find_marks
 from .sound import RATE, read_sound, read_tags, write_game_sound
 from .voice import listen
 
-UNSURE = 0.1
+SOUNDS = (".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus", ".wma")
 
 
 def add_song(audio, lyrics, folder=None, title=None, artist=None, language="en", stems=None):
@@ -43,8 +43,8 @@ def add_song(audio, lyrics, folder=None, title=None, artist=None, language="en",
     return folder
 
 
-def prepare(folder):
-    """Haritanın istediği ara dosyalardan eksik olanları üretir."""
+def prepare(folder, tell=print):
+    """Haritanın istediği ara dosyalardan eksik olanları üretir; başladığı işi tell ile bildirir."""
     work = folder / "work"
     source = next(folder.glob("source.*"), None)
     if source and not (folder / "audio.ogg").exists():
@@ -53,28 +53,25 @@ def prepare(folder):
         if not source:
             raise ValueError(f"{folder.name}: ayrılacak ses yok, klasörde source.mp3 gibi bir dosya olmalı")
         from .separate import separate
-        print("vokal ve davul ayrılıyor")
+        tell("vokal ve davul ayrılıyor")
         work.mkdir(exist_ok=True)
         separate(source, work)
         (work / "letters.npy").unlink(missing_ok=True)
     language = LANGUAGES[json.loads((folder / "song.json").read_text(encoding="utf-8"))["language"]]
     if not (work / "letters.npy").exists():
         from .letters import hear_letters
-        print("harfler dinleniyor")
+        tell("harfler dinleniyor")
         hear_letters(work / "vocals.wav", work / "letters.npy", language)
     if not (folder / "lyrics.lrc").exists():
+        tell("satır başları sesten bulunuyor")
         stamp_lyrics(folder, language)
 
 
 def stamp_lyrics(folder, language):
-    """Zamansız sözün satır başlarını sesten bulup lyrics.lrc yazar; net duyulmayan satırları bildirir."""
+    """Zamansız sözün satır başlarını sesten bulup lyrics.lrc yazar."""
     lines = read_plain(folder / "lyrics.txt", language)
-    marks = find_marks(lines, np.load(folder / "work/letters.npy"), listen(folder / "work/vocals.wav"), language)
-    write_lyrics(folder / "lyrics.lrc", [(start, words) for (start, _), words in zip(marks, lines)])
-    print(f"sözde zaman yoktu, {len(lines)} satırın başı sesten bulunup lyrics.lrc'ye yazıldı")
-    for (start, trust), words in zip(marks, lines):
-        if trust < UNSURE:
-            print(f"  bakılmalı: {int(start // 60):02}:{start % 60:05.2f} {' '.join(words)}")
+    marks = find_marks([words for _, words in lines], np.load(folder / "work/letters.npy"), listen(folder / "work/vocals.wav"), language)
+    write_lyrics(folder / "lyrics.lrc", [(start, text) for start, (text, _) in zip(marks, lines)])
 
 
 def plain_name(title):

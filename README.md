@@ -16,13 +16,23 @@ Windows ve Linux'ta ortam 4,5 GB kadar yer tutar, çünkü PyTorch NVIDIA deste�
 
 ## Şarkı eklemek
 
-Bir ses dosyası ve sözleri yeter:
+Bir ses dosyası ve sözleri yeter. Ekranla eklemek için:
+
+```powershell
+uv run prova-voice screen
+```
+
+Tarayıcıda yalnız bu bilgisayardan açılan bir sayfa gelir: ses dosyası seçilir, sözler yapıştırılır, araç satırları sese yerleştirir. Sonra yalnız emin olmadığı satırları çalıp sorar. "Bütün satırlar" sayfasında her satır dinlenir, erkene ya da geçe alınır; bambaşka yere düşmüş satır, duyulduğu an basılarak yeniden aratılır. Sonuç `.lrc` olarak kaydedilir, oyuna gidecek harita ve ses de `songs/` altındaki şarkı klasöründe durur.
+
+Araç her kaymayı fark edemez: denenen beş şarkıda, sözleri düz metin verilince kaymış 60 satırın 48'ini sordu. Baştan sona bir kere dinlemek iyi olur.
+
+Komutla eklemek için:
 
 ```powershell
 uv run prova-voice add "sarki.mp3" "sarki.lrc" --to songs/sarki
 ```
 
-Söz, satır zamanlı bir `.lrc` ya da düz metin (`.txt`) olabilir. Düz metinde araç satır başlarını sesten bulur, `lyrics.lrc` dosyasına yazar ve net duyamadığı satırları listeler. Kayan bir satır olursa oradaki zamanı düzeltip `map` komutunu çalıştırmak yeter. Söz, şarkıda söylendiği sırayla ve tekrarlarıyla yazılmalı; `[Nakarat]` gibi başlıklar atlanır.
+Söz, satır zamanlı bir `.lrc` ya da düz metin (`.txt`) olabilir. Düz metinde araç satır başlarını sesten bulur, `lyrics.lrc` dosyasına yazar ve dinlenmesi iyi olacak satırları listeler. Kayan bir satır olursa oradaki zamanı düzeltip `map` komutunu çalıştırmak yeter. Söz, şarkıda söylendiği sırayla ve tekrarlarıyla yazılmalı; `[Nakarat]` gibi başlıklar atlanır.
 
 Tek sesle söylenen örnek şarkıda düz metin, zamanlı dosyayla aynı sonucu verdi. Geri vokallerin sözün üstüne bindiği şarkıda satır kayabilir; elde `.lrc` varsa onu ver.
 
@@ -58,6 +68,7 @@ Motorun yapısı [docs/engine-structure.html](docs/engine-structure.html), şark
 | `lyrics.lrc` | Satır başlarının zamanını taşıyan sözler |
 | `lyrics.txt` | Söz düz metin verildiyse aslı; `lyrics.lrc` silinirse zamanlar yeniden bulunur |
 | `source.*` | Verilen ses dosyası |
+| `checks.json` | Ekranda bakılan satırlar ve kaydırmaları |
 | `fixes.json` | İsteğe bağlı, elle verilen anlar |
 | `patterns.json` | İsteğe bağlı, elle verilen vuruş kalıpları |
 | `work/` | Ayrılmış sesler ve harf olasılıkları; silinirse `map` yeniden üretir |
@@ -68,7 +79,7 @@ Motorun yapısı [docs/engine-structure.html](docs/engine-structure.html), şark
 { "34.40": { "tomorrow": [36.27, 36.66, 37.8] } }
 ```
 
-`fixes.json` ve `patterns.json` haritadan ayrı durur, harita yeniden üretilince korunur.
+`checks.json`, `fixes.json` ve `patterns.json` haritadan ayrı durur, harita yeniden üretilince korunur.
 
 ## Harita biçimi
 

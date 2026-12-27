@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prova Voice Engine</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--red:#D72638;--deep:#BC1F31;--ground:#0D0F14;--panel:#151922;--line:#2B313D;--ink:#F2F0EB;--soft:#AEB3BE;--dim:#8c94a3;--teal:#2EC4B6;--scan:#FF9AA5}
+html,body{height:100%}
+body{font:400 16px/1.5 Inter,"Segoe UI",sans-serif;background:var(--ground);color:var(--ink)}
+button,textarea,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+h1,h2{font-family:"Chakra Petch",sans-serif;font-weight:700}
+.num{font-variant-numeric:tabular-nums}
+section{min-height:100%;display:none;flex-direction:column}
+section.on{display:flex}
+.solid{background:var(--red);color:#fff;font-weight:600;padding:12px 22px;border-radius:6px}
+.solid:hover:enabled{background:#e23a4b}
+.plain{border:1px solid var(--line);padding:10px 16px;border-radius:6px;font-weight:500}
+.plain:hover:enabled{border-color:var(--soft)}
+.link{color:var(--soft);text-decoration:underline;text-underline-offset:4px}
+.link:hover{color:var(--ink)}
+.error{color:var(--scan)}
+.error:empty{display:none}
+
+.top{display:flex;align-items:center;gap:20px;padding:16px 28px}
+.top h2{font-size:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top .rest{margin-left:auto;display:flex;align-items:center;gap:20px;flex:none}
+.top label{display:flex;gap:8px;align-items:center;cursor:pointer}
+.top input{accent-color:var(--teal);width:17px;height:17px}
+
+#give{justify-content:center}
+.give{display:grid;grid-template-columns:380px 1fr;gap:56px;max-width:1120px;width:100%;margin:0 auto;padding:32px}
+.give h1{font-size:40px;line-height:1.1;margin-bottom:28px}
+.drop{display:block;border:2px dashed #465063;border-radius:8px;padding:28px;margin-bottom:18px;cursor:pointer;overflow-wrap:anywhere}
+.drop:hover,.drop.over,.drop:focus-within{border-color:var(--teal)}
+.drop input{position:absolute;opacity:0;pointer-events:none}
+.drop b{display:block;font-size:18px;margin-bottom:4px}
+.drop span{color:var(--soft)}
+.tongue{display:flex;gap:8px;margin-bottom:32px}
+.tongue button{padding:9px 18px;border-radius:6px;border:1px solid var(--line)}
+.tongue button[aria-pressed=true]{border-color:var(--teal);color:var(--teal)}
+.give .error{margin-top:16px}
+.give .words{display:block;font-weight:600;margin-bottom:10px}
+.give textarea{width:100%;height:400px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:22px;font-size:18px;line-height:1.75;resize:vertical}
+.give textarea::placeholder{color:var(--dim)}
+.give small{display:block;color:var(--soft);font-size:15px;margin-top:12px}
+#older{margin-top:44px}
+#older h2{font-size:16px;color:var(--soft);margin-bottom:8px}
+#older button{display:block;padding:6px 0;text-align:left}
+#older button:hover{color:var(--teal)}
+
+#wait{justify-content:center;align-items:center;text-align:center;gap:20px;padding:24px}
+#wait h1{font-size:44px}
+#wait p{color:var(--soft);max-width:560px}
+#wait .run{width:320px;height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+#wait .run i{display:block;width:40%;height:100%;background:var(--teal);animation:run 1.6s ease-in-out infinite alternate}
+@keyframes run{to{transform:translateX(150%)}}
+@media (prefers-reduced-motion:reduce){#wait .run i{animation-duration:6s}}
+
+#steps{display:flex;gap:4px;padding:6px 28px 0}
+#steps b{flex:1;height:8px;border-radius:2px;background:var(--teal)}
+#steps b.later{background:#39404e}
+#steps b.now{background:var(--scan)}
+#card{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px 28px 48px}
+#card .count{color:var(--soft);font-size:17px}
+#card .big{font:700 clamp(30px,5.2vw,66px)/1.15 "Chakra Petch",sans-serif;margin:22px 0 18px;color:#6d7584;max-width:1150px}
+#card .big.long{font-size:clamp(26px,3.6vw,46px)}
+.lit,#card .big.lit{color:var(--ink)}
+#card .near{color:var(--dim);font-size:20px;font-weight:500;min-height:30px}
+#card .count+.near{margin-top:36px}
+#card .q{margin-top:44px;font-size:20px}
+.answers{display:flex;gap:12px;margin-top:20px;flex-wrap:wrap;justify-content:center}
+#card .answers button{min-width:190px;padding:17px 20px;font-size:17px}
+#card .more{display:flex;gap:28px;margin-top:24px}
+#card .error{margin-top:18px}
+#card .path{margin-top:34px;color:var(--soft)}
+#card .path code{display:block;color:var(--ink);font:500 15px Inter,sans-serif;margin-top:4px;user-select:all;overflow-wrap:anywhere}
+
+#sheet{background:var(--ink);color:var(--ground)}
+#sheet .top{border-bottom:1px solid #d5d1c7;position:sticky;top:0;background:var(--ink);z-index:2}
+#sheet .solid{background:var(--deep)}
+#sheet .plain{border-color:#bdb8ab}
+#sheet .plain:hover:enabled{border-color:var(--ground)}
+#sheet .link{color:#4d515b}
+#sheet .link:hover{color:var(--ground)}
+#sheet .error{color:var(--deep);margin-top:12px}
+#sheet .clock{color:#5b5f69}
+#verses{width:min(960px,100%);margin:0 auto;padding:24px 28px 50vh}
+.verse{display:grid;grid-template-columns:92px 1fr 200px;gap:0 12px;align-items:baseline;padding:8px 0;width:100%;text-align:left}
+.verse .num{color:#6b6e76}
+.verse .text{font:500 28px/1.3 "Chakra Petch",sans-serif}
+.verse .lit{color:var(--deep)}
+.verse .aside{color:var(--deep);font-size:14px;line-height:1.35}
+.verse:hover .num{color:var(--ground)}
+.tune{margin:4px 0 16px 104px;background:#fff;border-radius:8px;padding:16px}
+.tune canvas{width:100%;height:76px;display:block}
+.tune .answers{justify-content:flex-start;gap:10px;margin-top:14px}
+.tune p{margin-top:12px;color:#4d515b;font-size:15px}
+.tune p:empty{display:none}
+</style>
+</head>
+<body>
+<section id="give" class="on">
+  <form class="give">
+    <div>
+      <h1>Şarkıyı ver, sözleri yapıştır.</h1>
+      <label class="drop"><input type="file" id="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.wma"><b id="fileName">Ses dosyasını seç</b><span id="fileHint">ya da buraya sürükleyip bırak</span></label>
+      <div class="tongue"><button type="button" data-code="tr" aria-pressed="true">Türkçe</button><button type="button" data-code="en" aria-pressed="false">İngilizce</button></div>
+      <button class="solid" id="go">Sözleri eşitle</button>
+      <p class="error" id="giveError" role="alert"></p>
+      <div id="older" hidden><h2>Önceki şarkılar</h2><div></div></div>
+    </div>
+    <div>
+      <label class="words" for="lyrics">Şarkının sözleri</label>
+      <textarea id="lyrics" spellcheck="false" placeholder="Her satıra bir dize"></textarea>
+      <small>Söylendiği sırayla yaz, nakarat her geldiğinde tekrar et. Elinde .lrc varsa onu da yapıştırabilirsin.</small>
+    </div>
+  </form>
+</section>
+
+<section id="wait"><h1 id="step"></h1><div class="run"><i></i></div><p>NVIDIA ekran kartıyla bir iki dakika, kartsız daha uzun sürer. Pencereyi açık bırak.</p></section>
+
+<section id="ask">
+  <div class="top"><h2 class="title"></h2><div class="rest"><label><input type="checkbox" class="tick" checked>Hecelerde tık</label><button class="link" id="toSheet">Bütün satırlar</button></div></div>
+  <div id="steps"></div>
+  <div id="card"></div>
+</section>
+
+<section id="sheet">
+  <div class="top"><button class="plain" id="play">Çal</button><h2 class="title"></h2><span class="num clock"></span><div class="rest"><label><input type="checkbox" class="tick" checked>Hecelerde tık</label><button class="link" id="toAsk"></button><button class="solid save">.lrc kaydet</button></div></div>
+  <div id="verses"></div>
+</section>
+
+<script>
+const $=id=>document.getElementById(id),make=(tag,name,text)=>{const e=document.createElement(tag);if(name)e.className=name;if(text!==undefined)e.textContent=text;return e};
+const clock=t=>`${Math.floor(t/60)}:${(Math.floor(t%60*10)/10).toFixed(1).padStart(4,'0').replace('.',',')}`;
+let name='',song,shape,doubts=[],place='',total=0,view='give',pick=-1,tongue='tr',file,busy=false,tapping=false;
+
+async function call(path,data,raw){
+  const answer=await fetch(path,data===undefined?{}:{method:'POST',headers:{'X-Prova':'1'},body:raw?data:JSON.stringify(data)});
+  const body=await answer.json();
+  if(!answer.ok)throw new Error(body.error);
+  return body;
+}
+function show(next){view=next;for(const s of document.querySelectorAll('section'))s.classList.toggle('on',s.id===next)}
+
+// Ses: şarkı, tıklar ve çalınan yer.
+const sound={context:null,buffer:null,node:null,zero:0,at:0,stop:Infinity,on:false,next:0,beats:[]};
+async function openSound(){
+  sound.context??=new AudioContext();
+  if(sound.owner===name)return;
+  halt();
+  const wanted=name,data=await(await fetch(`/songs/${name}/audio`)).arrayBuffer(),buffer=await sound.context.decodeAudioData(data);
+  if(wanted===name){sound.buffer=buffer;sound.owner=name;sound.at=0}
+}
+async function listen(from,to=Infinity){
+  try{await openSound()}catch{return fail('Şarkının sesi açılamadı.')}
+  await sound.context.resume();
+  halt();
+  from=Math.max(0,from);
+  const node=sound.node=sound.context.createBufferSource();
+  node.buffer=sound.buffer;node.connect(sound.context.destination);
+  sound.zero=sound.context.currentTime+.06-from;
+  node.start(sound.context.currentTime+.06,from);
+  Object.assign(sound,{on:true,stop:to,at:from});
+  sound.beats=song.lines.flatMap(l=>l.words.flatMap(w=>w.syllables.map(s=>s.start)));
+  sound.next=sound.beats.findIndex(t=>t>=from);
+  if(sound.next<0)sound.next=sound.beats.length;
+  $('play').textContent='Durdur';
+}
+function halt(){if(sound.on){sound.at=heard();sound.node.stop();sound.on=false}$('play').textContent='Çal'}
+const heard=()=>sound.on?sound.context.currentTime-sound.zero-(sound.context.outputLatency||0):sound.at;
+function click(at){const c=sound.context,o=c.createOscillator(),g=c.createGain();o.frequency.value=1900;g.gain.setValueAtTime(.3,at);g.gain.exponentialRampToValueAtTime(.001,at+.045);o.connect(g).connect(c.destination);o.start(at);o.stop(at+.05)}
+setInterval(()=>{
+  if(!sound.on)return;
+  const now=sound.context.currentTime-sound.zero;
+  while(sound.next<sound.beats.length&&sound.beats[sound.next]<now+.15){const t=sound.beats[sound.next++];if(t>=now&&t<sound.stop&&!tapping&&document.querySelector('.tick').checked)click(sound.zero+t)}
+  if(now>=Math.min(sound.stop,sound.buffer.duration))halt();
+},30);
+for(const box of document.querySelectorAll('.tick'))box.onchange=()=>{for(const other of document.querySelectorAll('.tick'))other.checked=box.checked};
+
+// Giriş
+function choose(chosen){if(!chosen)return;file=chosen;$('fileName').textContent=file.name;$('fileHint').textContent='Değiştirmek için başka bir dosya seç'}
+$('file').onchange=e=>choose(e.target.files[0]);
+const drop=document.querySelector('.drop');
+addEventListener('dragover',e=>{e.preventDefault();if(view==='give')drop.classList.add('over')});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)drop.classList.remove('over')});
+addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');if(view==='give')choose(e.dataTransfer.files[0])});
+for(const b of document.querySelectorAll('.tongue button'))b.onclick=()=>{tongue=b.dataset.code;for(const o of document.querySelectorAll('.tongue button'))o.setAttribute('aria-pressed',o===b)};
+document.querySelector('.give').onsubmit=async e=>{
+  e.preventDefault();
+  $('giveError').textContent='';
+  if(!file)return $('giveError').textContent='Önce ses dosyasını seç.';
+  if(!$('lyrics').value.trim())return $('giveError').textContent='Sözleri yapıştır.';
+  $('go').disabled=true;
+  try{
+    sound.context??=new AudioContext();
+    await call('/upload?name='+encodeURIComponent(file.name),file,true);
+    await call('/songs',{lyrics:$('lyrics').value,language:tongue});
+    await follow();
+  }catch(error){show('give');$('giveError').textContent=error.message}
+  $('go').disabled=false;
+};
+async function follow(){
+  show('wait');
+  for(;;){
+    const work=await call('/progress');
+    $('step').textContent=work.step?work.step[0].toLocaleUpperCase('tr')+work.step.slice(1):'';
+    if(!work.running){if(work.error)throw new Error(work.error);return open(work.name)}
+    await new Promise(done=>setTimeout(done,500));
+  }
+}
+async function listOlder(){
+  const songs=await call('/songs');
+  $('older').hidden=!songs.length;
+  $('older').lastElementChild.replaceChildren(...songs.map(s=>{const b=make('button','',s.title);b.type='button';b.onclick=()=>open(s.name).catch(error=>$('giveError').textContent=error.message);return b}));
+}
+async function open(next){
+  const data=await call('/songs/'+next);
+  halt();
+  name=next;take(data);total=doubts.length;pick=-1;
+  for(const t of document.querySelectorAll('.title'))t.textContent=song.title;
+  history.replaceState(null,'','#'+name);
+  toAsk();
+}
+function take(data){song=data.song;if(data.shape){shape=data.shape;doubts=data.doubts;place=data.folder}}
+
+function spell(box,line){
+  box.replaceChildren();
+  for(const word of line.words){for(const s of word.syllables){const e=make('span','',s.text);e.at=s.start;box.append(e)}box.append(' ')}
+}
+function fail(text){const box=document.querySelector(view==='ask'?'#card .error':'.tune .error');if(box)box.textContent=text}
+async function change(path,data){
+  if(busy)return false;
+  busy=true;
+  try{take(await call(`/songs/${name}/${path}`,data));return true}
+  catch(error){fail(error.message);return false}
+  finally{busy=false}
+}
+
+// Yalnız emin olunmayan satırları sorar.
+const around=line=>listen(line.start-1.5,line.end+.7);
+function toAsk(){halt();show('ask');drawAsk();if(doubts.length)around(song.lines[doubts[0]])}
+function drawAsk(){
+  const card=$('card'),index=doubts[0],count=song.lines.length;
+  $('steps').replaceChildren(...song.lines.map((_,i)=>make('b',i===index?'now':doubts.includes(i)?'later':'')));
+  card.replaceChildren();
+  const button=(text,kind,act)=>{const b=make('button',kind,text);b.onclick=act;return b};
+  if(index===undefined){
+    const big=make('div','big lit',total?'Sözler eşitlendi.':'Soracak satır çıkmadı.');
+    const answers=make('div','answers'),path=make('div','path','Oyuna gidecek harita ve ses bu klasörde:');
+    path.append(make('code','',place));
+    answers.append(button('.lrc kaydet','solid',save),button('Baştan sona dinle','plain',()=>{toSheet();listen(0)}));
+    card.append(big,make('div','count',`${count} satırın hepsi yerleşti. Motor her kaymayı fark edemez, bir kere baştan sona dinlemekte fayda var.`),answers,path);
+    return;
+  }
+  const line=song.lines[index],big=make('div','big'+(line.words.map(w=>w.text).join(' ').length>30?' long':''));
+  spell(big,line);
+  const nudge=async by=>{if(await change('check',{line:index,by})){drawAsk();around(song.lines[index])}};
+  const answers=make('div','answers'),more=make('div','more');
+  answers.append(button('Geç yanıyor','plain',()=>nudge(-.1)),button('Birlikte','solid',async()=>{if(await change('check',{line:index})){doubts.shift();halt();drawAsk();if(doubts.length)around(song.lines[doubts[0]])}}),button('Erken yanıyor','plain',()=>nudge(.1)));
+  more.append(button('Satırı tekrar çal','link',()=>around(song.lines[index])),button('Satır bambaşka yerde','link',()=>{toSheet(index)}));
+  const error=make('p','error');error.setAttribute('role','alert');
+  card.append(make('div','count',doubts.length===1?'Son bir satıra bakar mısın?':`${count-doubts.length} satır tamam. ${doubts.length} satıra bakar mısın?`),make('div','near',words(index-1)),big,make('div','near',words(index+1)),make('div','q','Kelimeler sesle birlikte mi yanıyor?'),answers,more,error);
+}
+const words=i=>song.lines[i]?.words.map(w=>w.text).join(' ')??'';
+
+// Bütün sözler; tıklanan satırın düzeltmesi altında açılır.
+function toSheet(index=-1){halt();show('sheet');pick=index;drawSheet();if(index>=0)rowOf(index).scrollIntoView({block:'center'})}
+const rowOf=i=>$('verses').querySelector(`[data-i="${i}"]`);
+function drawSheet(){
+  const at=scrollY;
+  tapping=false;
+  $('toAsk').textContent=doubts.length?`Sorulara dön (${doubts.length})`:'';
+  $('verses').replaceChildren(...song.lines.flatMap((line,i)=>{
+    const row=make('button','verse'),text=make('span','text');
+    row.dataset.i=i;spell(text,line);
+    row.append(make('span','num',clock(line.start)),text,make('span','aside',doubts.includes(i)?'Burayı net duyamadım, bir dinler misin?':''));
+    row.onclick=()=>{const same=pick===i;pick=same?-1:i;drawSheet();if(same)halt();else around(song.lines[i])};
+    return i===pick?[row,tune(i)]:[row];
+  }));
+  scrollTo(0,at);
+}
+function tune(i){
+  const box=make('div','tune'),canvas=make('canvas'),row=make('div','answers'),help=make('p','',''),error=make('p','error');
+  error.setAttribute('role','alert');
+  const button=(text,act)=>{const b=make('button','plain',text);b.onclick=act;row.append(b);return b};
+  const nudge=async by=>{if(await change('check',{line:i,by})){doubts=doubts.filter(d=>d!==i);drawSheet();around(song.lines[i])}};
+  button('Dinle',()=>around(song.lines[i]));
+  button('Daha erken',()=>nudge(-.05));
+  button('Daha geç',()=>nudge(.05));
+  const show=button('Yerini ben göstereyim',async()=>{
+    if(!tapping){
+      tapping=true;show.textContent='Şimdi başladı';show.className='solid';error.textContent='';
+      help.textContent='Satırı duyduğun an düğmeye ya da boşluk tuşuna bas.';
+      return listen(Math.max(0,(song.lines[i-1]?.start??song.lines[i].start-8)-1),(song.lines[i+1]?.end??song.duration));
+    }
+    const at=heard()-.12;
+    halt();tapping=false;help.textContent='Satır burada yeniden aranıyor, birkaç saniye sürer.';
+    for(const b of row.children)b.disabled=true;
+    if(await change('place',{line:i,at})){if(i<song.lines.length){pick=i;drawSheet();around(song.lines[i])}}
+    else{for(const b of row.children)b.disabled=false;show.textContent='Yerini ben göstereyim';show.className='plain';help.textContent=''}
+  });
+  show.dataset.tap='1';
+  button('Tamam',async()=>{if(await change('check',{line:i})){doubts=doubts.filter(d=>d!==i);pick=-1;halt();drawSheet()}});
+  box.append(canvas,row,help,error);
+  requestAnimationFrame(()=>drawShape(canvas,song.lines[i]));
+  return box;
+}
+function drawShape(canvas,line){
+  const r=devicePixelRatio||1,w=canvas.clientWidth,h=canvas.clientHeight,c=canvas.getContext('2d'),from=line.start-.6,to=line.end+.6;
+  canvas.width=w*r;canvas.height=h*r;c.scale(r,r);
+  const x=t=>(t-from)/(to-from)*w;
+  c.fillStyle='#a9a599';
+  for(let px=0;px<w;px+=4){const a=Math.max(0,Math.floor((from+px/w*(to-from))*50)),b=Math.max(a+1,Math.floor((from+(px+4)/w*(to-from))*50)),k=Math.max(3,Math.max(0,...shape.slice(a,b))/100*h);c.fillRect(px,(h-k)/2,2.5,k)}
+  c.fillStyle='#BC1F31';
+  for(const word of line.words)for(const s of word.syllables)c.fillRect(x(s.start),0,1.5,h);
+}
+$('toSheet').onclick=()=>toSheet(doubts[0]??-1);
+$('toAsk').onclick=toAsk;
+$('play').onclick=()=>sound.on?halt():listen(sound.at);
+function save(){const a=make('a');a.href=`/songs/${name}/lrc`;a.download='';document.body.append(a);a.click();a.remove()}
+for(const b of document.querySelectorAll('.save'))b.onclick=save;
+addEventListener('keydown',e=>{
+  if(e.key!==' '||view==='give'||view==='wait'||e.target.matches?.('input'))return;
+  e.preventDefault();
+  if(e.repeat)return;
+  if(view==='sheet'&&tapping)return document.querySelector('[data-tap]').click();
+  if(sound.on)halt();else if(view==='ask'&&doubts.length)around(song.lines[doubts[0]]);else if(view==='sheet')listen(sound.at);
+});
+addEventListener('keyup',e=>{if(e.key===' '&&view!=='give'&&!e.target.matches?.('input'))e.preventDefault()});
+
+let singing=-1;
+(function draw(){
+  if(view==='ask'||view==='sheet'){
+    const now=heard();
+    for(const s of document.querySelectorAll(view==='ask'?'#card .big span':'.verse .text span')){
+      const line=view==='ask'?null:song.lines[s.closest('.verse').dataset.i];
+      s.classList.toggle('lit',s.at<=now&&(!line||now<line.end+.3));
+    }
+    if(view==='sheet'){
+      document.querySelector('#sheet .clock').textContent=clock(now);
+      const at=song.lines.findLastIndex(l=>l.start-.3<=now);
+      if(sound.on&&sound.stop===Infinity&&at!==singing&&at>=0)rowOf(at)?.scrollIntoView({block:'center',behavior:'smooth'});
+      singing=at;
+    }
+  }
+  requestAnimationFrame(draw);
+})();
+listOlder().catch(()=>{});
+if(location.hash.length>1)open(location.hash.slice(1)).catch(()=>{});
+</script>
+</body>
+</html>

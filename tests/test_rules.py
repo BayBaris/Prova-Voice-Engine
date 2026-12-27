@@ -1,5 +1,7 @@
+import http.client
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -8,9 +10,11 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from prova_voice.fixes import fix_words
 from prova_voice.languages import LANGUAGES
-from prova_voice.lyrics import has_stamps, read_lyrics, read_plain, write_lyrics
+from prova_voice.lyrics import has_stamps, read_lyrics, read_plain, restamp, write_lyrics
 from prova_voice.mapper import drop_late_words
 from prova_voice.placing import LETTER, find_marks
+from prova_voice.review import doubtful_lines, find_check, follow_checks
+from prova_voice.screen import Desk, Server, make_handler
 from prova_voice.song_folder import add_song, plain_name
 from prova_voice.song_map import cut_word, find_faults, make_map
 from prova_voice.voice import SEC, Voice
@@ -30,6 +34,11 @@ def read(text):
         path = Path(folder) / "lyrics.lrc"
         path.write_text(text, encoding="utf-8")
         return read_lyrics(path, ENGLISH)
+
+
+def two_lines():
+    lines = [[Word("you", 1.0, 2.9, [1.0] * 3, 0.9)], [Word("me", 3.0, 4.0, [3.0] * 2, 0.9)]]
+    return make_map("x", {"title": "", "artist": ""}, ENGLISH, 5.0, lines, [0.0, 0.5], 4)
 
 
 class Rules(unittest.TestCase):
@@ -85,15 +94,16 @@ class Rules(unittest.TestCase):
             path = Path(folder) / "song.txt"
             path.write_text("[Nakarat]\nAffet beni\n\n(ah) Gölgen, uzarken", encoding="utf-8")
             self.assertFalse(has_stamps(path))
-            self.assertEqual(read_plain(path, TURKISH), [["Affet", "beni"], ["Gölgen", "uzarken"]])
+            self.assertEqual(read_plain(path, TURKISH), [("Affet beni", ["Affet", "beni"]), ("(ah) Gölgen, uzarken", ["Gölgen", "uzarken"])])
 
     def testWrittenLyricsReadBack(self):
-        lines = [(59.99, ["Affet", "beni"]), (125.4, ["Gölgen"])]
+        lines = [(59.999, "Affet beni,"), (125.4, "Gölgen")]
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "lyrics.lrc"
             write_lyrics(path, lines)
             self.assertTrue(has_stamps(path))
-            self.assertEqual(read_lyrics(path, TURKISH), lines)
+            self.assertEqual(read_lyrics(path, TURKISH), [(60.0, ["Affet", "beni"]), (125.4, ["Gölgen"])])
+            self.assertEqual(restamp(path, [None, 126], TURKISH), "[01:00.00] Affet beni,\n[02:06.00] Gölgen\n")
 
     def testLineStartsAreHeard(self):
         chances = np.full((400, len(ENGLISH.table)), -9.0)
@@ -103,12 +113,62 @@ class Rules(unittest.TestCase):
                 chances[start + 5 * k, [0, code]] = -9, 0
         frames = round(len(chances) * LETTER / SEC)
         marks = find_marks([["hey"], ["you"]], chances, Voice(None, np.ones(frames), np.zeros(frames)), ENGLISH)
-        self.assertEqual([start for start, _ in marks], [1.0, 6.0])
+        self.assertEqual(marks, [1.0, 6.0])
 
     def testLyricsLongerThanSongAreRefused(self):
         silent = Voice(None, np.ones(10), np.zeros(10))
         with self.assertRaisesRegex(ValueError, "sığmıyor"):
             find_marks([["hello"]], np.zeros((5, len(ENGLISH.table))), silent, ENGLISH)
+
+    def testShiftMovesWholeLine(self):
+        song = two_lines()
+        self.assertEqual(follow_checks(song, [{"start": 3.0, "by": -0.2}]), [])
+        self.assertEqual([line["start"] for line in song["lines"]], [1.0, 2.8])
+        self.assertEqual(song["lines"][1]["words"][0]["syllables"][0]["start"], 2.8)
+        self.assertEqual(song["lines"][0]["end"], 2.8)
+        self.assertEqual(find_faults(song), [])
+
+    def testShiftStopsAtNeighbour(self):
+        song = two_lines()
+        checks = [{"start": 3.0, "by": -1.99}, {"start": 1.0, "by": 1.97}, {"start": 9.0, "by": 0.1}]
+        self.assertEqual(follow_checks(song, checks), checks)
+        self.assertEqual(song, two_lines())
+
+    def testCheckIsFoundAfterShift(self):
+        checks = [{"start": 3.0, "by": -0.2}]
+        self.assertIs(find_check(checks, 2.8), checks[0])
+        self.assertIsNone(find_check(checks, 3.0))
+
+    def testUnclearLinesAreDoubtful(self):
+        song = two_lines()
+        song["lines"][1]["words"][0]["trust"] = 0.1
+        frames = round(5 / SEC)
+        self.assertEqual(doubtful_lines(song, Voice(None, np.ones(frames), np.zeros(frames))), [1])
+
+    def testScreenRefusesOtherSites(self):
+        with tempfile.TemporaryDirectory() as folder:
+            desk = Desk(Path(folder))
+            server = Server(("127.0.0.1", 0), make_handler(desk))
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            home = f"127.0.0.1:{server.server_port}"
+
+            def ask(method, path, **headers):
+                line = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                line.request(method, path, b"{}" if method == "POST" else None, {"Host": home} | {name.replace("_", "-"): value for name, value in headers.items()})
+                code = line.getresponse().status
+                line.close()
+                return code
+
+            self.assertEqual(ask("GET", "/songs"), 200)
+            self.assertEqual(ask("GET", "/songs", Host="evil.test"), 403)
+            self.assertEqual(ask("GET", "/songs/..%2F..%2Fsecret"), 404)
+            self.assertEqual(ask("POST", "/songs", X_Prova="1"), 403)
+            self.assertEqual(ask("POST", "/songs", X_Prova="1", Origin="http://evil.test"), 403)
+            self.assertEqual(ask("POST", "/songs", Origin=f"http://{home}"), 403)
+            self.assertEqual(ask("POST", "/songs", X_Prova="1", Origin=f"http://{home}"), 400)
+            server.shutdown()
+            server.server_close()
+            desk.close()
 
     def testFolderNameIsPlainAscii(self):
         self.assertEqual([plain_name(title) for title in ("Işığın Şarkısı", "I Can't", "♪")], ["isigin-sarkisi", "i-cant", "song"])

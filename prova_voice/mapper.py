@@ -8,6 +8,7 @@ from .languages import LANGUAGES
 from .lyrics import read_lyrics
 from .placing import correct_marks, place_lines
 from .repeats import agree, match_repeats, place_chants
+from .review import doubtful_lines, find_check, follow_checks, read_checks
 from .song_map import find_faults, make_map, write_map
 from .syllables import settle_syllables
 from .voice import RATE, listen
@@ -52,9 +53,15 @@ def map_song(folder):
 
     beats = on_kick(drums, [round(beat + lean, 3) for beat in beats])
     song = make_map(folder.name, about, language, len(voice.sound) / RATE, lines, beats, split)
+    checks = read_checks(folder)
+    for check in follow_checks(song, checks):
+        print(f"checks.json: {check['start']:.2f} sn'deki kaydırma uygulanamadı")
     write_map(folder / "map.json", song)
     print(f"{folder.name}: {len(lines)} satır, {sum(map(len, lines))} kelime, tempo {60 / step / split:.1f}, "
           f"sesle örtüşen kelime başı %{100 * voice.heard_share(lines):.0f}")
+    doubts = [song["lines"][index] for index in doubtful_lines(song, voice)]
+    for line in [line for line in doubts if not find_check(checks, line["start"])]:
+        print(f"  dinlenmeli: {line['start']:.2f} sn, {' '.join(word['text'] for word in line['words'])}")
     return song, find_faults(song), [f"{word.start:.2f} sn, '{word.text}'" for word in sorted(left_out, key=lambda word: word.start)]
 
 

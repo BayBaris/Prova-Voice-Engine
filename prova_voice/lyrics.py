@@ -21,9 +21,13 @@ def read_lyrics(path, language):
 
 
 def read_plain(path, language):
-    """Zamansız söz metnini okur; [Nakarat] gibi başlıkları ve boş satırları atlar: [kelimeler]."""
-    lines = [read_words(re.sub(r"\[[^\]]*\]", " ", raw), f"{path.name}, {number}. satır", language) for number, raw in enumerate(read_rows(path), 1)]
-    lines = [words for words in lines if words]
+    """Zamansız söz metnini okur; [Nakarat] gibi başlıkları ve boş satırları atlar: [(yazıldığı gibi, kelimeler)]."""
+    lines = []
+    for number, raw in enumerate(read_rows(path), 1):
+        text = re.sub(r"\[[^\]]*\]", " ", raw).strip()
+        words = read_words(text, f"{path.name}, {number}. satır", language)
+        if words:
+            lines.append((text, words))
     if not lines:
         raise ValueError(f"{path.name}: söz satırı yok")
     return lines
@@ -31,7 +35,22 @@ def read_plain(path, language):
 
 def write_lyrics(path, lines):
     """Bulunan satır başlarını elle düzeltilebilen .lrc dosyasına yazar."""
-    path.write_text("".join(f"[{int(start // 60):02}:{start % 60:05.2f}] {' '.join(words)}\n" for start, words in lines), encoding="utf-8")
+    path.write_text("".join(f"{stamp(start)} {text}\n" for start, text in lines), encoding="utf-8")
+
+
+def restamp(path, starts, language):
+    """Dosyanın metnini, sözlü satırlarına sırayla verilen zamanları yazarak verir; None olan satır değişmez."""
+    rows, starts = [], iter(starts)
+    for raw in read_rows(path):
+        mark = STAMP.match(raw)
+        start = next(starts, None) if mark and read_words(mark[3], path.name, language) else None
+        rows.append(raw if start is None else stamp(start) + mark[3])
+    return "\n".join(rows) + "\n"
+
+
+def stamp(seconds):
+    minutes, rest = divmod(round(seconds * 100), 6000)
+    return f"[{minutes:02}:{rest / 100:05.2f}]"
 
 
 def read_rows(path):

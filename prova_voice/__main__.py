@@ -20,6 +20,10 @@ def read_command():
     add.add_argument("--drums", type=Path, help="elde ayrı davul kaydı varsa")
     again = commands.add_parser("map", help="var olan şarkı klasörünün haritasını yeniden çıkarır")
     again.add_argument("folder", type=Path)
+    screen = commands.add_parser("screen", help="şarkı ekleme ve düzeltme ekranını tarayıcıda açar")
+    screen.add_argument("--songs", type=Path, default=Path("songs"), help="şarkı klasörlerinin durduğu yer (varsayılan: songs)")
+    screen.add_argument("--port", type=int, default=0, help="varsayılan: boş olan bir kapı")
+    screen.add_argument("--quiet", action="store_true", help="tarayıcıyı kendiliğinden açma")
     return parser.parse_args()
 
 
@@ -28,6 +32,9 @@ def main():
         stream.reconfigure(encoding="utf-8")
     options = read_command()
     try:
+        if options.command == "screen":
+            from .screen import open_screen
+            return open_screen(options.songs, options.port, not options.quiet)
         if options.command == "add":
             stems = {name: path for name, path in (("vocals", options.vocals), ("drums", options.drums)) if path}
             folder = add_song(options.audio, options.lyrics, options.to, options.title, options.artist, options.language, stems)
