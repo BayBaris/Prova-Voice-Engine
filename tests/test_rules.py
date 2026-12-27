@@ -64,6 +64,17 @@ class Rules(unittest.TestCase):
         self.assertEqual([cut(word) for word in ("sometimes", "there's", "bye", "smile")],
                          [["some", "times"], ["there's"], ["bye"], ["smile"]])
 
+    def testEnglishPairsStayTogether(self):
+        for text in ("some|thing", "no|thing", "a|no|ther", "no|where", "con|trol", "chil|dren", "heart|break", "to|ge|ther", "laugh|ing", "rock|et",
+                     "some|one", "some|day", "with|out", "bed|room", "sweet|heart", "on|ly", "quick|ly", "deep|ly", "sim|ply", "lit|tle", "fol|low", "eve|ry", "Oh|-oh", "a|cross"):
+            self.assertEqual("|".join(cut(text.replace("|", ""))), text)
+
+    def testEnglishSyllablesAreCounted(self):
+        for text in ("play|ing", "be|ing", "go|in'", "qui|et", "li|on", "di|a|mond", "cre|ate", "crea|ture", "i|de|a", "po|em", "ra|di|o", "could|n't", "is|n't",
+                     "don't", "hun|dred", "may|be", "eve|ning", "side|walk", "king", "coin", "a|gain", "die", "real", "peo|ple", "sta|tion", "loved", "nee|ded", "re|quest",
+                     "ro|ses", "hates", "weren't", "move|ment", "lone|some", "bye-|bye", "yeah-|yeah", "be|yond"):
+            self.assertEqual("|".join(cut(text.replace("|", ""))), text)
+
     def testTurkishSyllables(self):
         self.assertEqual([cut(word, TURKISH) for word in ("İstanbul", "saat", "Türkçe", "gözlerinden", "kâğıt", "Ali'nin", "Güneş'i", "bir")],
                          [["İs", "tan", "bul"], ["sa", "at"], ["Türk", "çe"], ["göz", "le", "rin", "den"], ["kâ", "ğıt"], ["A", "li'", "nin"], ["Gü", "ne", "ş'i"], ["bir"]])

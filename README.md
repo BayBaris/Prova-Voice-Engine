@@ -56,7 +56,7 @@ Motorun yapısı [docs/engine-structure.html](docs/engine-structure.html), şark
 4. Sözlerin harfleri, sıraları bozulmadan bu olasılıklara en iyi uyan yere dizilir.
 5. Aynı satırın tekrarları birbirini düzeltir.
 6. Davuldan vuruşlar bulunur, kelimeler vuruşun en yakın bölmesine çekilir.
-7. Kelimeler yazım kuralıyla hecelenir, heceler sesteki yükselişlere oturtulur.
+7. Kelimeler yazım kuralıyla hecelenir, heceler sesteki yükselişlere oturtulur. İngilizce kuralı sözlük kullanmaz, az rastlanan kelimede hece sayısı şaşabilir.
 8. Her kelimenin bitişi, son hecesinin sesi en gürültülü yerinin 12 dB altına indiği ana konur; ses sürüyorsa kelime sıradakine kadar uzar.
 
 ## Şarkı klasörü

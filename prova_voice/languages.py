@@ -24,14 +24,33 @@ class Language:
         return [len(self.spell(word[:at])) for at in self.syllable_starts(word)]
 
 
+SILENT_E = (r"([aeiouy][^aeiouy]+)e(?=thing|one|where|what|how|time|day|body|light|walk|side|place|some|ness|ly|ful|less|self|ry)"
+            r"|(^ev)e(?=ning)|([vgszrt])e(?=ments?$)|(r)e(?=n't$)|(y)e(?=$|-)")
+# Yan yana durup iki hece söylenen ünlüler: play|ing, go|in', qui|et, di|a|mond, cre|ate, i|de|a, po|em, ra|di|o.
+HIATUS = (r"[aeiou][aeiouy]*?(?=ing(s|'s)?$|in'$)|(?<=^qw)i(?=et)|(?<=^l)i(?=on)|(?<=^[dr])i(?=a|ot)|(?<=^v)i(?=o)|(?<=^sc)i(?=en)|(?<=^p)i(?=ano)"
+          r"|(?<=^rad)i(?=o)|(?<=^vid)e(?=o)|(?<=^ster)e(?=o)|(?<=^cr)e(?=at(?!ure))|(?<=^b)e(?=yond)|(?<=^id)e(?=a)|(?<=^ar)e(?=a)|(?<=^p)o(?=e[mt])")
+
+
 def english_syllables(word):
     """Hecelerin başladığı harf sıraları; okunmayan e hece saymaz (some|thing, there's, bye)."""
-    plain = re.sub(r"([aeiouy][^aeiouy]+)e(?=thing|one|where|time|body|light|ness|ly|ful|less|self|ry)", r"\1-", word.lower())
-    plain = re.sub(r"(?<=[^aeiouyscxzg])e(?='(s|re|ve|ll)$)|(?<=y)e$", "-", plain)
-    cores = [match.span() for match in re.finditer(r"[aeiou][aeiouy]*|(?<=[^aeiouy])y", plain)]
-    if len(cores) > 1 and re.search(r"[^aeiouy]e[sd]?$", plain) and not re.search(r"([^aeiouyl]l|t|d)e[sd]$|[^aeiouyl]le$", plain):
+    plain = re.sub(SILENT_E, r"\1\2\3\4\5_", word.lower().replace("qu", "qw"))
+    plain = re.sub(r"(?<=[^aeiouyscxzg])e(?='(s|re|ve|ll)$)", "_", plain)
+    cores = [match.span() for match in re.finditer(HIATUS + r"|[aeiou][aeiouy]*|(?<=[^aeiouy\-])y|(?<=[dst])n(?='t$)", plain)]
+    spoken_end = r"[^aeiouyl]le[sd]?$|[td]ed$|([scxzg]|[cs]h)es$|^(maybe|(hundr|sacr|nak|wick)ed)$"
+    if len(cores) > 1 and re.search(r"[^aeiouy]e[sd]?$", plain) and not re.search(spoken_end, plain):
         cores.pop()
-    return [max(cores[i - 1][1], start - 1) if i else 0 for i, (start, _) in enumerate(cores)] or [0]
+    return [0] + [start - onset_size(plain[before:start], plain[start:]) for (_, before), (start, _) in zip(cores, cores[1:])]
+
+
+def onset_size(between, rest):
+    """İki ünlünün arasındaki harflerden kaçının sonraki heceyle söylendiği (no|where, con|trol, rock|et)."""
+    if rest.startswith("n't") or re.search(r"(gh|ck|x|_)$", between) or re.match(r"th(out|in$)", between + rest):
+        return 0
+    if len(between) > 1 and between[-1] == "l" and re.fullmatch("e[sd]?", rest):
+        return 2
+    if re.search(r"(th|[scpw]h|qw|[ptcbdgf]r|[pcbgf]l)$", between) and not re.match("theart|droom", between[-2:] + rest) and (between[-1] != "l" or len(between) > 2 or rest != "y"):
+        return 2
+    return min(1, len(between))
 
 
 def turkish_syllables(word):
