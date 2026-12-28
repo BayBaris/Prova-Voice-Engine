@@ -63,7 +63,7 @@ namespace ProvaVoice.Making
     /// <summary>Ayrılmış sesten ve duyulan harflerden şarkının haritasını çıkarır.</summary>
     static class Mapping
     {
-        const double Shortest = 0.03, Fade = 12, Least = 0.08, Joined = 0.06, Unsure = 0.7;
+        const double Shortest = 0.03, Fade = 12, Least = 0.08, Joined = 0.06, Unsure = 0.8;
 
         /// <param name="vocals">Tek kanal vokal, 22050 Hz.</param>
         /// <param name="drums">Tek kanal davul, 22050 Hz.</param>
@@ -105,7 +105,7 @@ namespace ProvaVoice.Making
                 Lines = lines.Select(line => new MadeSong.Line { Start = line[0].Start, Words = line.Select(word => Cut(word, language)).ToList() }).ToList(),
             };
             SettleEnds(song, voice);
-            foreach (var line in song.Lines) line.Doubtful = line.Words.Average(word => word.Trust + voice.Peak(word.Start, 5)) < Unsure;
+            foreach (var line in song.Lines) line.Doubtful = line.Words.Average(word => 2 * word.Trust + voice.Peak(word.Start, 5)) < Unsure;
             return song;
         }
 

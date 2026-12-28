@@ -4,10 +4,14 @@ from .voice import SEC
 from .words import Word, plain_text
 
 LETTER = 0.02
+REST = 0.4
+FRESH = 10
 
 
-def place_letters(words, chances, cue, power, first, last, language):
-    """Satırın harflerini olasılık tablosuna sırayla yerleştirir; her harfin başladığı kareyi verir."""
+def place_letters(words, chances, cue, power, first, last, language, heads=None):
+    """Satırın harflerini olasılık tablosuna sırayla yerleştirir; her harfin başladığı kareyi verir.
+
+    heads verilirse o sıradaki kelimeler satır başıdır ve sessizlikten doğan sese öncelikle oturur."""
     spelled = [language.spell(word) for word in words]
     codes = [0]
     owners = [None]
@@ -18,6 +22,8 @@ def place_letters(words, chances, cue, power, first, last, language):
     codes = np.array(codes)
     solid = codes > 0
     opening = np.array([owner is not None and owner[1] == 0 for owner in owners])
+    leading = np.array([owner is not None and owner[1] == 0 and heads and owner[0] in heads for owner in owners])
+    fresh = after_silence(power) if heads else None
     piece = chances[first:last].astype(np.float32)
     silence = np.maximum(np.logaddexp(piece[:, 0], piece[:, 1]), -3.0)
     quiet = power[first:last, None] < 0.12
@@ -31,6 +37,8 @@ def place_letters(words, chances, cue, power, first, last, language):
     for frame in range(1, len(score)):
         ways = np.stack([total, np.append(-np.inf, total[:-1]), np.where(jump, np.append([-np.inf, -np.inf], total[:-2]), -np.inf)])
         ways[1:, opening] += 2.5 * cue[first + frame]
+        if heads:
+            ways[1:, leading] += FRESH * fresh[first + frame]
         trace[frame] = ways.argmax(axis=0)
         total = ways.max(axis=0) + score[frame]
     state = len(codes) - 1 if total[-1] > total[-2] else len(codes) - 2
@@ -52,6 +60,19 @@ def place_letters(words, chances, cue, power, first, last, language):
     return found, stops, [float(np.exp(np.mean(values))) if values else 0 for values in trust]
 
 
+def after_silence(power):
+    """Bir süre sustuktan sonra başlayan sesin ilk anları."""
+    fresh, still = np.zeros(len(power), bool), 0
+    for frame, level in enumerate(power):
+        if level < 0.15:
+            still += 1
+            continue
+        if still >= round(REST / LETTER):
+            fresh[max(0, frame - 5):frame + 10] = True
+        still = 0
+    return fresh
+
+
 def at_letter_steps(voice, count):
     """Sesin gücünü ve yükselişini harf tablosunun adımlarına indirir."""
     near = voice.power[np.clip((np.arange(count) * LETTER / SEC).astype(int), 0, len(voice.power) - 1)]
@@ -65,9 +86,9 @@ def find_marks(lines, chances, voice, language):
     words = [word for line in lines for word in line]
     if len(chances) <= sum(len(language.spell(word)) for word in words):
         raise ValueError("söz şarkıya sığmıyor: şarkı ile söz birbirinin mi?")
-    found, _, _ = place_letters(words, chances, coarse, near, 0, len(chances), language)
-    first = np.cumsum([0] + [len(line) for line in lines])
-    return mend_marks(lines, [round(found[at][0] * LETTER, 2) for at in first[:-1]])
+    heads = np.cumsum([0] + [len(line) for line in lines])[:-1].tolist()
+    found, _, _ = place_letters(words, chances, coarse, near, 0, len(chances), language, set(heads))
+    return mend_marks(lines, [round(found[at][0] * LETTER, 2) for at in heads])
 
 
 def mend_marks(lines, marks):

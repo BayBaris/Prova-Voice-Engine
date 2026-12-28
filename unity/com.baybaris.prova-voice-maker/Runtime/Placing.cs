@@ -7,12 +7,13 @@ namespace ProvaVoice.Making
     /// <summary>Sözün harflerini, modelin duyduğu harflerin üstüne sırayla dizer.</summary>
     sealed class Placing
     {
-        const double Letter = 0.02;
+        const double Letter = 0.02, Rest = 0.4, Fresh = 10;
 
         readonly float[][] chances;
         readonly Voice voice;
         readonly Language language;
         readonly double[] near, coarse;
+        readonly bool[] fresh;
 
         /// <param name="chances">Her 20 ms için harf tablosunun olasılık günlükleri.</param>
         public Placing(float[][] chances, Voice voice, Language language)
@@ -20,6 +21,25 @@ namespace ProvaVoice.Making
             (this.chances, this.voice, this.language) = (chances, voice, language);
             near = chances.Select((_, i) => voice.Power[Math.Min(voice.Power.Length - 1, (int)(i * Letter / Voice.Sec))]).ToArray();
             coarse = chances.Select((_, i) => (int)(i * Letter / Voice.Sec)).Select(at => voice.Top(at - 1, at + 3)).ToArray();
+            fresh = AfterSilence(near);
+        }
+
+        /// <summary>Bir süre sustuktan sonra başlayan sesin ilk anları.</summary>
+        static bool[] AfterSilence(double[] power)
+        {
+            var found = new bool[power.Length];
+            for (int frame = 0, still = 0; frame < power.Length; frame++)
+            {
+                if (power[frame] < 0.15)
+                {
+                    still++;
+                    continue;
+                }
+                if (still >= Numbers.Near(Rest / Letter))
+                    for (var i = Math.Max(0, frame - 5); i < Math.Min(power.Length, frame + 10); i++) found[i] = true;
+                still = 0;
+            }
+            return found;
         }
 
         /// <summary>Zamansız sözü bütün şarkıya tek seferde dizer; her satırın başladığı anı verir.</summary>
@@ -27,10 +47,10 @@ namespace ProvaVoice.Making
         {
             var words = lines.SelectMany(line => line).ToArray();
             if (chances.Length <= words.Sum(word => language.Spell(word).Length)) throw new FormatException("Söz şarkıya sığmıyor: şarkı ile söz birbirinin mi?");
-            var found = PlaceLetters(words, 0, chances.Length).Found;
-            var marks = new List<double>();
-            for (int i = 0, at = 0; i < lines.Count; at += lines[i++].Length) marks.Add(Math.Round(found[at][0] * Letter, 2));
-            return MendMarks(lines, marks);
+            var heads = new List<int>();
+            for (int i = 0, at = 0; i < lines.Count; at += lines[i++].Length) heads.Add(at);
+            var found = PlaceLetters(words, 0, chances.Length, new HashSet<int>(heads)).Found;
+            return MendMarks(lines, heads.Select(at => Math.Round(found[at][0] * Letter, 2)).ToList());
         }
 
         /// <summary>Başka yerde aynı komşularıyla yinelenen bir satır oradakinden farklı aralıkta kaldıysa, onu tekrarlarının aralığına çeker.</summary>
@@ -98,7 +118,8 @@ namespace ProvaVoice.Making
         }
 
         /// <summary>Harflerin başladığı kareler, kelimelerin bittiği kareler ve ne kadar net duyuldukları.</summary>
-        (int[][] Found, int[] Stops, double[] Trust) PlaceLetters(string[] words, int first, int last)
+        /// <param name="heads">Satır başı olan kelimelerin sırası; bunlar sessizlikten doğan sese öncelikle oturur.</param>
+        (int[][] Found, int[] Stops, double[] Trust) PlaceLetters(string[] words, int first, int last, HashSet<int> heads = null)
         {
             var spelled = words.Select(language.Spell).ToArray();
             var codes = new List<int> { 0 };
@@ -128,9 +149,10 @@ namespace ProvaVoice.Making
             {
                 var row = trace[frame] = new byte[count];
                 var push = 2.5 * coarse[first + frame];
+                var start = fresh[first + frame] ? Fresh : 0;
                 for (var i = count - 1; i >= 0; i--)
                 {
-                    var lead = owners[i].Letter == 0 ? push : 0;
+                    var lead = owners[i].Letter != 0 ? 0 : heads != null && heads.Contains(owners[i].Word) ? push + start : push;
                     var best = total[i];
                     if (i > 0 && total[i - 1] + lead > best) (best, row[i]) = (total[i - 1] + lead, 1);
                     // Ardışık iki harf farklıysa aradaki sessizlik atlanabilir.

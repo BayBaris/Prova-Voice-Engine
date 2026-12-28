@@ -7,12 +7,12 @@ from .voice import listen
 
 NEAR = 0.5
 APART = 0.05
-UNSURE = 0.7
+UNSURE = 0.8
 
 
 def doubtful_lines(song, voice):
     """Harfleri net duyulmayan ya da kelimeleri sesle birlikte başlamayan satırların sıra numaraları."""
-    scores = [np.mean([word["trust"] + voice.peak(word["start"], 5) for word in line["words"]]) for line in song["lines"]]
+    scores = [np.mean([2 * word["trust"] + voice.peak(word["start"], 5) for word in line["words"]]) for line in song["lines"]]
     return [index for index, score in enumerate(scores) if score < UNSURE]
 
 
