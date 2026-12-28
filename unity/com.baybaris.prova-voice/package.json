@@ -1,0 +1,17 @@
+{
+    "name": "com.baybaris.prova-voice",
+    "version": "0.1.0",
+    "displayName": "Prova Voice",
+    "description": "Prova Voice Engine'in hazırladığı şarkı haritasını okur, şarkıyı çalar ve kulağa gelen saniyeyi verir.",
+    "unity": "6000.0",
+    "author": {
+        "name": "BayBaris"
+    },
+    "license": "MIT",
+    "dependencies": {
+        "com.unity.modules.audio": "1.0.0",
+        "com.unity.modules.jsonserialize": "1.0.0",
+        "com.unity.modules.unitywebrequest": "1.0.0",
+        "com.unity.modules.unitywebrequestaudio": "1.0.0"
+    }
+}

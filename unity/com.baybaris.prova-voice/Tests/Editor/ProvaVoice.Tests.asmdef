@@ -1,0 +1,18 @@
+{
+    "name": "ProvaVoice.Tests",
+    "rootNamespace": "ProvaVoice.Tests",
+    "references": [
+        "ProvaVoice"
+    ],
+    "autoReferenced": false,
+    "includePlatforms": [
+        "Editor"
+    ],
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ]
+}
