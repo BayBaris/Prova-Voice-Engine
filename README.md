@@ -124,6 +124,18 @@ ffmpeg -i sarki.mp3 -ar 44100 -c:a libvorbis -q:a 6 audio.ogg
 
 Oyun motorunun içe aktarırken yaptığı sıkıştırma bu dosyanın dışındadır; ilk denemede kaymaya bak.
 
+## Unity'de kullanmak
+
+`unity/com.baybaris.prova-voice` haritayı okuyan, şarkıyı çalan ve kulağa gelen saniyeyi veren küçük bir pakettir; oyuna yapay zekâ taşımaz. Kurulumu ve örneği [kendi README'sinde](unity/com.baybaris.prova-voice/README.md) durur.
+
+`unity/com.baybaris.prova-voice-maker` motorun oyunun içinde çalışan hâlidir: oyuncu kendi müzik dosyasını ve sözünü verir, harita oyuncunun bilgisayarında çıkar. Modelleri ve kitaplıkları büyük olduğu için depoda durmaz, bir kez hazırlanır (yaklaşık 700 MB):
+
+```powershell
+uv run --extra models prova-voice models
+```
+
+`unity/Demo` deneme sahnesidir: Unity Hub'da "Add project from disk" ile eklenir, `Assets/Demo/Demo.unity` açılıp Play'e basılır. `songs/` altındaki şarkıları listeler, heceler çizgiye gelince boşluk tuşuna basılır. "Şarkı ekle" ile oyunun içinde yeni şarkı hazırlanır, kayan satırları düzeltilir.
+
 ## Yeni dil
 
 `prova_voice/languages.py` içindeki `LANGUAGES` tablosuna harf modeli, harf tablosu, büyük harf ve heceleme kuralı eklenir. Hugging Face modeli `revision` ile tek bir sürüme sabitlenir; dosyaları sonradan değişse bile araç denetlenmiş sürümü indirir. Ağırlıklar kod çalıştırmaya izin vermeyen kipte (`weights_only`) açılır.

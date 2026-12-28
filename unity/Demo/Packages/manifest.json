@@ -1,0 +1,17 @@
+{
+    "dependencies": {
+        "com.baybaris.prova-voice": "file:../../com.baybaris.prova-voice",
+        "com.baybaris.prova-voice-maker": "file:../../com.baybaris.prova-voice-maker",
+        "com.unity.pipeline": "1.2.0",
+        "com.unity.test-framework": "1.8.0",
+        "com.unity.modules.audio": "1.0.0",
+        "com.unity.modules.imgui": "1.0.0",
+        "com.unity.modules.jsonserialize": "1.0.0",
+        "com.unity.modules.unitywebrequest": "1.0.0",
+        "com.unity.modules.unitywebrequestaudio": "1.0.0"
+    },
+    "testables": [
+        "com.baybaris.prova-voice",
+        "com.baybaris.prova-voice-maker"
+    ]
+}

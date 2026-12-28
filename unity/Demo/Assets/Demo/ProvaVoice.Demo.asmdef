@@ -1,0 +1,14 @@
+{
+    "name": "ProvaVoice.Demo",
+    "rootNamespace": "ProvaVoice.Demo",
+    "references": [
+        "ProvaVoice",
+        "ProvaVoice.Making",
+        "ProvaVoice.Making.Onnx"
+    ],
+    "autoReferenced": true,
+    "includePlatforms": [
+        "Editor",
+        "WindowsStandalone64"
+    ]
+}
