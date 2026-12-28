@@ -6,7 +6,7 @@ using System.Text;
 
 namespace ProvaVoice.Making
 {
-    /// <summary>Hazırlanan şarkı: heceleriyle sözler, vuruşlar ve bir dinlenmesi gereken satırlar.</summary>
+    /// <summary>Hazırlanan şarkı: vuruşlar ve heceleriyle sözler; sözsüz şarkıda sözlerin yerine notalar ve basışlar.</summary>
     public sealed class MadeSong
     {
         public sealed class Line
@@ -30,11 +30,58 @@ namespace ProvaVoice.Making
             public double Start, End;
         }
 
+        /// <summary>Şarkının benzer yerleri aynı harfi taşır.</summary>
+        public sealed class Section
+        {
+            public double Start, End;
+            public string Kind;
+        }
+
+        /// <summary>O arada önde olan ses: drums, bass, vocals ya da other.</summary>
+        public sealed class Lead
+        {
+            public double Start, End;
+            public string Source;
+        }
+
+        public sealed class Note
+        {
+            public double Start, End, Height, Power, Trust;
+            public int Pitch;
+            public string Source;
+            public bool Lead, Melody, Long;
+        }
+
+        /// <summary>Bir zorluğun basışları.</summary>
+        public sealed class Chart
+        {
+            public string Level, Keys;
+            public List<Press> Presses;
+        }
+
+        /// <summary>Tek basış; End, Start'tan büyükse tuş o ana kadar basılı tutulur.</summary>
+        public sealed class Press
+        {
+            public int Note, Lane;
+            public double Start, End;
+        }
+
         public string Language;
         public double Duration;
         public List<double> Beats;
         public int BeatParts;
         public List<Line> Lines;
+
+        /// <summary>Yalnız sözsüz şarkıda dolu; sözlü şarkıda null.</summary>
+        public List<Note> Notes;
+        public List<Chart> Charts;
+        public List<Section> Sections;
+        public List<Lead> Leads;
+        public List<double> Bars;
+        /// <summary>Ölçü kaç vuruş; vuruş duyulmayan şarkıda 0.</summary>
+        public int BarSize;
+        /// <summary>Vuruşların ne kadar düzenli duyulduğu, 0 ile 1 arası.</summary>
+        public double BeatTrust;
 
         /// <summary>Haritanın, okuyucunun açtığı map.json metni.</summary>
         public string ToJson(string id, string title, string artist)
@@ -42,11 +89,19 @@ namespace ProvaVoice.Making
             string Number(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
             string Span(double start, double end) => $"\"start\": {Number(start)}, \"end\": {Number(end)}";
             string List<T>(IEnumerable<T> items, Func<T, string> write) => "[" + string.Join(", ", items.Select(write)) + "]";
+            string Yes(bool value) => value ? "true" : "false";
+            var wordless = Notes == null ? "" : $", \"beatTrust\": {Number(BeatTrust)}, \"barSize\": {BarSize}, \"bars\": {List(Bars, Number)}, \"sections\": "
+                + List(Sections, section => $"{{{Span(section.Start, section.End)}, \"kind\": {Quote(section.Kind)}}}") + ", \"leads\": "
+                + List(Leads, lead => $"{{{Span(lead.Start, lead.End)}, \"source\": {Quote(lead.Source)}}}") + ", \"notes\": "
+                + List(Notes, note => $"{{{Span(note.Start, note.End)}, \"pitch\": {note.Pitch}, \"height\": {Number(note.Height)}, \"power\": {Number(note.Power)}, \"trust\": {Number(note.Trust)}, "
+                    + $"\"source\": {Quote(note.Source)}, \"lead\": {Yes(note.Lead)}, \"melody\": {Yes(note.Melody)}, \"long\": {Yes(note.Long)}}}") + ", \"charts\": "
+                + List(Charts, chart => $"{{\"level\": {Quote(chart.Level)}, \"keys\": {Quote(chart.Keys)}, \"presses\": "
+                    + List(chart.Presses, press => $"{{\"note\": {press.Note}, \"lane\": {press.Lane}, {Span(press.Start, press.End)}}}") + "}");
             return $"{{\"format\": \"song-map\", \"version\": 1, \"id\": {Quote(id)}, \"title\": {Quote(title)}, \"artist\": {Quote(artist)}, \"language\": {Quote(Language)}, "
                 + $"\"duration\": {Number(Duration)}, \"beats\": {List(Beats, Number)}, \"beatParts\": {BeatParts}, \"lines\": "
                 + List(Lines, line => $"{{{Span(line.Start, line.End)}, {(line.Doubtful ? "\"doubtful\": true, " : "")}\"words\": "
                     + List(line.Words, word => $"{{\"text\": {Quote(word.Text)}, {Span(word.Start, word.End)}, \"trust\": {Number(word.Trust)}, \"syllables\": "
-                        + List(word.Syllables, part => $"{{\"text\": {Quote(part.Text)}, {Span(part.Start, part.End)}}}") + "}") + "}") + "}";
+                        + List(word.Syllables, part => $"{{\"text\": {Quote(part.Text)}, {Span(part.Start, part.End)}}}") + "}") + "}") + wordless + "}";
         }
 
         static string Quote(string text)

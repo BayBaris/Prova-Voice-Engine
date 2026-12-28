@@ -89,16 +89,18 @@ namespace ProvaVoice.Making
             return Array.FindLastIndex(level, value => value > floor) / 4.0;
         }
 
+        public double[] Loudness(int size, int hop) => Loudness(Sound, size, hop);
+
         /// <summary>Kare kare ortalama ses yüksekliği.</summary>
-        public double[] Loudness(int size, int hop)
+        public static double[] Loudness(float[] sound, int size, int hop)
         {
-            var sums = new double[Sound.Length + 1];
-            for (var i = 0; i < Sound.Length; i++) sums[i + 1] = sums[i] + (double)Sound[i] * Sound[i];
-            var made = new double[Sound.Length / hop + 1];
+            var sums = new double[sound.Length + 1];
+            for (var i = 0; i < sound.Length; i++) sums[i + 1] = sums[i] + (double)sound[i] * sound[i];
+            var made = new double[sound.Length / hop + 1];
             for (var frame = 0; frame < made.Length; frame++)
             {
                 var start = frame * hop - size / 2;
-                made[frame] = Math.Sqrt(Math.Max(0, sums[Math.Max(0, Math.Min(Sound.Length, start + size))] - sums[Math.Max(0, Math.Min(Sound.Length, start))]) / size);
+                made[frame] = Math.Sqrt(Math.Max(0, sums[Math.Max(0, Math.Min(sound.Length, start + size))] - sums[Math.Max(0, Math.Min(sound.Length, start))]) / size);
             }
             return made;
         }

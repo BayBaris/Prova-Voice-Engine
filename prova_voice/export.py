@@ -11,9 +11,11 @@ from onnx import TensorProto, helper, numpy_helper
 
 from .languages import LANGUAGES
 from .letters import CHUNK, EDGE, load_model
+from .notes.hearing import ROUNDS, tone_shapes
 
 OPSET = 17
 SMALL = 2000
+FRAMES = 1024
 # Türkçe model 8 bitte sonucu değiştirmiyor; İngilizcesi kelime kaçırdığı için 16 bit kalır.
 TIGHT = ("tr",)
 LIBRARIES = (
@@ -51,13 +53,13 @@ class Stem(torch.nn.Module):
 
 
 def export_models(folder, tell=print):
-    """Oyunun içinde çalışan motorun dört modelini klasöre yazar."""
+    """Oyunun içinde çalışan motorun modellerini klasöre yazar: üç ses ayırma, dillerin harfleri ve perdeler."""
     from demucs.pretrained import get_model
     folder.mkdir(parents=True, exist_ok=True)
     # Dikkat katmanının hızlı yolu ONNX'e çevrilemiyor.
     torch.backends.mha.set_fastpath_enabled(False)
     bag = get_model("htdemucs_ft")
-    for name in ("vocals", "drums"):
+    for name in ("vocals", "drums", "bass"):
         tell(f"{name}.onnx yazılıyor")
         place = bag.sources.index(name)
         model = bag.models[place].eval()
@@ -67,6 +69,27 @@ def export_models(folder, tell=print):
     for code, language in LANGUAGES.items():
         tell(f"{code}.onnx yazılıyor")
         write(Letters(load_model(language)[0]).eval(), (torch.zeros(1, CHUNK + 2 * EDGE),), ("sound",), ("letters",), folder / f"{code}.onnx", code in TIGHT)
+    tell("pitches.onnx yazılıyor")
+    onnx.save(pitch_model(), folder / "pitches.onnx")
+
+
+def pitch_model():
+    """Sesin tayfını hazır tını kalıplarına bölüştürüp her perdenin gücünü veren model (perde, kare)."""
+    table, owners = tone_shapes()
+    joined = np.array([owners == pitch for pitch in range(owners.max() + 1)], np.float32)
+    values = {"table": table, "turned": table.T, "whole": table.sum(axis=0)[:, None] + 0.002, "joined": joined, "least": 1e-6}
+    weights = [numpy_helper.from_array(np.ascontiguousarray(value, np.float32), name) for name, value in values.items()]
+    nodes = [helper.make_node("MatMul", ["turned", "seen"], ["first"]), helper.make_node("Max", ["first", "least"], ["power0"])]
+    for step in range(ROUNDS):
+        nodes += [helper.make_node("MatMul", ["table", f"power{step}"], [f"made{step}"]), helper.make_node("Add", [f"made{step}", "least"], [f"sum{step}"]),
+                  helper.make_node("Div", ["seen", f"sum{step}"], [f"ratio{step}"]), helper.make_node("MatMul", ["turned", f"ratio{step}"], [f"back{step}"]),
+                  helper.make_node("Div", [f"back{step}", "whole"], [f"turn{step}"]), helper.make_node("Mul", [f"power{step}", f"turn{step}"], [f"power{step + 1}"])]
+    nodes.append(helper.make_node("MatMul", ["joined", f"power{ROUNDS}"], ["power"]))
+    shaped = lambda name, rows: helper.make_tensor_value_info(name, TensorProto.FLOAT, [rows, FRAMES])
+    graph = helper.make_graph(nodes, "pitches", [shaped("seen", len(table))], [shaped("power", len(joined))], weights)
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", OPSET)], ir_version=8)
+    onnx.checker.check_model(model)
+    return model
 
 
 def write(model, inputs, names, outputs, path, tight=False):

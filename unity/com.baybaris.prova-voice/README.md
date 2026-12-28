@@ -16,7 +16,7 @@ Unity 6 ve üstü gerekir.
 
 | Sınıf | Ne yapar |
 |---|---|
-| `SongMap` | Haritayı okur: vuruşlar, satırlar, kelimeler, heceler. `Syllable.Length` hecenin süresidir, `Write` düzeltilen haritayı metne çevirir |
+| `SongMap` | Haritayı okur: vuruşlar, satırlar, kelimeler, heceler. Sözsüz şarkıda sözün yerine `notes`, `charts`, `sections`, `leads` ve `bars` doludur. `Syllable.Length` hecenin süresidir, `Write` düzeltilen haritayı metne çevirir |
 | `SongFolder` | Diskteki şarkı klasörlerini listeler, sesi açar |
 | `SongClock` | Şarkıyı çalar, `Now` ile o an kulağa gelen saniyeyi verir. `volume` ses düzeyi, `lag` oyuncunun gecikmesidir |
 

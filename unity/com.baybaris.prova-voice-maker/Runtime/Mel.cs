@@ -9,26 +9,17 @@ namespace ProvaVoice.Making
         const double Linear = 200.0 / 3, Bend = 1000, BendMel = Bend / Linear;
         static readonly double Growth = Math.Log(6.4) / 27;
 
-        /// <summary>Her bant için kare kare güç: [bant][kare].</summary>
-        public static float[][] Bands(float[] sound, int rate, int size, int hop, int bands, double low, double high)
+        /// <summary>Her bant için kare kare güç, istenirse güç yerine genlik: [bant][kare].</summary>
+        public static float[][] Bands(float[] sound, int rate, int size, int hop, int bands, double low, double high, bool plain = false)
         {
             var frames = sound.Length / hop + 1;
             var (weights, first) = Filters(rate, size, bands, low, high);
-            var window = Fourier.Hann(size);
-            var fourier = new Fourier(size);
             var made = new float[bands][];
             for (var band = 0; band < bands; band++) made[band] = new float[frames];
-            Parallel.For(0, frames, () => (new double[size], new double[size]), (frame, _, room) =>
+            Walk(sound, size, hop, (frame, real, imaginary) =>
             {
-                var (real, imaginary) = room;
-                var start = frame * hop - size / 2;
-                for (var i = 0; i < size; i++)
-                {
-                    var at = start + i;
-                    real[i] = at >= 0 && at < sound.Length ? sound[at] * window[i] : 0;
-                    imaginary[i] = 0;
-                }
-                fourier.Run(real, imaginary);
+                if (plain)
+                    for (var bin = 0; bin <= size / 2; bin++) (real[bin], imaginary[bin]) = (Math.Sqrt(Math.Sqrt(real[bin] * real[bin] + imaginary[bin] * imaginary[bin])), 0);
                 for (var band = 0; band < bands; band++)
                 {
                     double sum = 0;
@@ -40,9 +31,38 @@ namespace ProvaVoice.Making
                     }
                     made[band][frame] = (float)sum;
                 }
+            });
+            return made;
+        }
+
+        /// <summary>Her karenin tayfını verir; kareler eş zamanlı ve sırasız gelir.</summary>
+        public static void Walk(float[] sound, int size, int hop, Action<int, double[], double[]> hear)
+        {
+            var window = Fourier.Hann(size);
+            var fourier = new Fourier(size);
+            Parallel.For(0, sound.Length / hop + 1, () => (new double[size], new double[size]), (frame, _, room) =>
+            {
+                var (real, imaginary) = room;
+                var start = frame * hop - size / 2;
+                for (var i = 0; i < size; i++)
+                {
+                    var at = start + i;
+                    real[i] = at >= 0 && at < sound.Length ? sound[at] * window[i] : 0;
+                    imaginary[i] = 0;
+                }
+                fourier.Run(real, imaginary);
+                hear(frame, real, imaginary);
                 return room;
             }, _ => { });
-            return made;
+        }
+
+        /// <summary>Gücü yerinde desibele çevirir; en yüksek değeri verir.</summary>
+        public static float ToDecibels(float[][] bands)
+        {
+            var top = float.MinValue;
+            foreach (var band in bands)
+                for (var i = 0; i < band.Length; i++) top = Math.Max(top, band[i] = 10 * (float)Math.Log10(Math.Max(1e-10f, band[i])));
+            return top;
         }
 
         static (double[][], int[]) Filters(int rate, int size, int bands, double low, double high)

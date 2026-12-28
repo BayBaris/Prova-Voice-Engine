@@ -186,7 +186,7 @@ Oyun motorunun içe aktarırken yaptığı sıkıştırma bu dosyanın dışınd
 
 `unity/com.baybaris.prova-voice` haritayı okuyan, şarkıyı çalan ve kulağa gelen saniyeyi veren küçük bir pakettir; oyuna yapay zekâ taşımaz. Kurulumu ve örneği [kendi README'sinde](unity/com.baybaris.prova-voice/README.md) durur.
 
-`unity/com.baybaris.prova-voice-maker` motorun oyunun içinde çalışan hâlidir: oyuncu kendi müzik dosyasını ve sözünü verir, harita oyuncunun bilgisayarında çıkar. Modelleri ve kitaplıkları büyük olduğu için depoda durmaz, bir kez hazırlanır (yaklaşık 700 MB):
+`unity/com.baybaris.prova-voice-maker` motorun oyunun içinde çalışan hâlidir: oyuncu kendi müzik dosyasını ve varsa sözünü verir, harita oyuncunun bilgisayarında çıkar. Modelleri ve kitaplıkları büyük olduğu için depoda durmaz, bir kez hazırlanır (yaklaşık 800 MB):
 
 ```powershell
 uv run --extra models prova-voice models

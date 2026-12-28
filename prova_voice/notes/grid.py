@@ -89,7 +89,7 @@ def find_beats(strength, length, starts):
 
 def around(line, at):
     """Eğrinin, verilen saniyenin hemen çevresindeki en yüksek değeri."""
-    return line[max(0, int(at / SEC) - 4): int(at / SEC) + 5].max(initial=0)
+    return line[max(0, int(at / SEC) - 4): max(0, int(at / SEC) + 5)].max(initial=0)
 
 
 def follow(strength, length, paces):

@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 
 namespace ProvaVoice.Making
 {
-    /// <summary>Şarkıdan tek bir sesi (vokal ya da davul) ayırır.</summary>
+    /// <summary>Şarkıdan tek bir sesi (vokal, davul ya da bas) ayırır.</summary>
     sealed class Separation
     {
         public const int Rate = 44100;

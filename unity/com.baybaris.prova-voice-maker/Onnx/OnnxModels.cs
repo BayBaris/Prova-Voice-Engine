@@ -13,7 +13,7 @@ namespace ProvaVoice.Making
         readonly Dictionary<string, InferenceSession> open = new Dictionary<string, InferenceSession>();
         bool card;
 
-        /// <param name="folder">vocals.onnx, drums.onnx ve dillerin (tr.onnx, en.onnx) durduğu klasör.</param>
+        /// <param name="folder">vocals.onnx, drums.onnx, dillerin (tr.onnx, en.onnx) ve sözsüz şarkı için bass.onnx ile pitches.onnx dosyalarının durduğu klasör.</param>
         public OnnxModels(string folder, bool useCard = true) => (this.folder, card) = (folder, useCard);
 
         /// <summary>İş ekran kartında mı yapılıyor; ilk model açılınca kesinleşir.</summary>
@@ -38,6 +38,7 @@ namespace ProvaVoice.Making
         InferenceSession Open(string model)
         {
             var path = Path.Combine(folder, model + ".onnx");
+            if (!File.Exists(path)) throw new FileNotFoundException($"{model}.onnx eksik. Motorun klasöründe models komutu çalıştırılınca hazırlanır.", path);
             if (card)
                 try
                 {

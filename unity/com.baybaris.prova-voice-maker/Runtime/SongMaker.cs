@@ -4,13 +4,13 @@ using System.Threading;
 
 namespace ProvaVoice.Making
 {
-    /// <summary>Hazırlığın adımları, sırasıyla.</summary>
-    public enum MakingStep { Vocals, Drums, Letters, Placing }
+    /// <summary>Hazırlığın adımları. Sözlü şarkı vokal, davul, harfler ve yerleştirmeden; sözsüz şarkı vokal, davul, bas ve notalardan geçer.</summary>
+    public enum MakingStep { Vocals, Drums, Letters, Placing, Bass, Notes }
 
-    /// <summary>Bir şarkıyı ve sözlerini, hece hece oynanacak haritaya çevirir.</summary>
+    /// <summary>Bir şarkıyı, hece hece ya da nota nota oynanacak haritaya çevirir.</summary>
     public sealed class SongMaker
     {
-        const int VocalShift = 15408, DrumShift = 12623;
+        const int VocalShift = 15408, DrumShift = 12623, BassShift = 14101;
 
         readonly IModels models;
 
@@ -25,19 +25,40 @@ namespace ProvaVoice.Making
 
         internal MadeSong Make(float[] left, float[] right, int rate, string lyrics, Language language, int vocalShift, int drumShift, Action<MakingStep, float> progress, CancellationToken cancel)
         {
-            var sides = new[] { left, right }.Select(side => Resampling.Change(side, rate, Separation.Rate)).ToArray();
-            float[] Take(string model, int shift, MakingStep step)
-            {
-                var taken = new Separation(models).Take(model, sides, shift, part => progress?.Invoke(step, part), cancel);
-                models.Release(model);
-                return taken[0].Zip(taken[1], (a, b) => (a + b) / 2).ToArray();
-            }
-            var vocals = Take("vocals", vocalShift, MakingStep.Vocals);
-            var drums = Take("drums", drumShift, MakingStep.Drums);
+            var sides = SidesOf(left, right, rate);
+            var vocals = Take("vocals", sides, vocalShift, MakingStep.Vocals, progress, cancel);
+            var drums = Take("drums", sides, drumShift, MakingStep.Drums, progress, cancel);
             var letters = Hearing.Letters(models, language.Code, vocals, Separation.Rate, language.Columns, part => progress?.Invoke(MakingStep.Letters, part), cancel);
             models.Release(language.Code);
             progress?.Invoke(MakingStep.Placing, 0);
             return Mapping.Make(lyrics, language, Resampling.Halve(vocals), Resampling.Halve(drums), drums, Separation.Rate, letters);
+        }
+
+        /// <summary>Sözü olmayan şarkının haritasını notalardan çıkarır. Uzun sürer, oyunun ana iş parçacığında çağrılmaz. Basılacak nota duyulmazsa FormatException verir.</summary>
+        /// <param name="left">Sol kanal; tek kanallı seste sağla aynıdır.</param>
+        /// <param name="progress">Adım ve o adımın ne kadarının bittiği, 0 ile 1 arası.</param>
+        public MadeSong MakeWordless(float[] left, float[] right, int rate, Action<MakingStep, float> progress = null, CancellationToken cancel = default) =>
+            MakeWordless(left, right, rate, VocalShift, DrumShift, BassShift, progress, cancel);
+
+        internal MadeSong MakeWordless(float[] left, float[] right, int rate, int vocalShift, int drumShift, int bassShift, Action<MakingStep, float> progress, CancellationToken cancel)
+        {
+            var sides = SidesOf(left, right, rate);
+            var vocals = Take("vocals", sides, vocalShift, MakingStep.Vocals, progress, cancel);
+            var drums = Take("drums", sides, drumShift, MakingStep.Drums, progress, cancel);
+            var bass = Take("bass", sides, bassShift, MakingStep.Bass, progress, cancel);
+            var rest = vocals.Select((value, i) => (sides[0][i] + sides[1][i]) / 2 - value - drums[i] - bass[i]).ToArray();
+            var stems = new[] { ("drums", drums), ("bass", bass), ("vocals", vocals), ("other", rest) }.Select(stem => (stem.Item1, Resampling.Halve(stem.Item2))).ToList();
+            return WordlessMapping.Make(stems, part => progress?.Invoke(MakingStep.Notes, part), cancel, models);
+        }
+
+        static float[][] SidesOf(float[] left, float[] right, int rate) => new[] { left, right }.Select(side => Resampling.Change(side, rate, Separation.Rate)).ToArray();
+
+        /// <summary>Şarkıdan tek bir sesi ayırır ve tek kanala indirir.</summary>
+        float[] Take(string model, float[][] sides, int shift, MakingStep step, Action<MakingStep, float> progress, CancellationToken cancel)
+        {
+            var taken = new Separation(models).Take(model, sides, shift, part => progress?.Invoke(step, part), cancel);
+            models.Release(model);
+            return taken[0].Zip(taken[1], (a, b) => (a + b) / 2).ToArray();
         }
     }
 }

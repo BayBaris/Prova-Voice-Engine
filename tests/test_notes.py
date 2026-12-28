@@ -1,4 +1,5 @@
 import http.client
+import importlib.util
 import json
 import sys
 import tempfile
@@ -13,7 +14,7 @@ import soundfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from prova_voice.mapper import map_song
-from prova_voice.notes import chart, find_song, hearing
+from prova_voice.notes import chart, find_song, grid, hearing
 from prova_voice.notes.review import MOST, correct, cut_phrases, doubtful_phrases, toggle_press
 from prova_voice.review import read_checks, write_checks
 from prova_voice.screen import Desk, Server, make_handler
@@ -147,6 +148,12 @@ def make_folder(folder, sound):
     return folder
 
 
+class GridTest(unittest.TestCase):
+    def testBeatBeforeStartIsSilent(self):
+        line = np.array([1.0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5])
+        self.assertEqual([grid.around(line, at) for at in (-10 * grid.SEC, -2.5 * grid.SEC, 0)], [0, 1, 1])
+
+
 class SongTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -157,6 +164,17 @@ class SongTest(unittest.TestCase):
         front = [note for note in self.song["notes"] if note["lead"] and note["melody"]]
         self.assertEqual([note["pitch"] for note in front], self.tune)
         self.assertLess(max(abs(note["start"] - PACE * place) for place, note in enumerate(front, 1)), 0.02)
+
+    @unittest.skipUnless(importlib.util.find_spec("onnx"), "onnx kurulu değil")
+    def testPitchModelMatches(self):
+        from onnx.reference import ReferenceEvaluator
+        from prova_voice.export import FRAMES, pitch_model
+        sound = played(self.tune[:4], PACE)
+        seen = hearing.shape_of(sound)
+        frames = np.zeros((len(seen), FRAMES), np.float32)
+        frames[:, : seen.shape[1]] = seen / (np.percentile(seen.sum(axis=0), 95) + 1e-9)
+        power = ReferenceEvaluator(pitch_model()).run(None, {"seen": frames})[0][:, : seen.shape[1]]
+        self.assertLess(np.abs(power - hearing.pitch_powers(sound)).max(), 1e-3)
 
     def testSongHasNoFaults(self):
         self.assertEqual(find_faults(self.song), [])

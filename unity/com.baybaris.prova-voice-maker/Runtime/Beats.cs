@@ -14,7 +14,7 @@ namespace ProvaVoice.Making
         public static List<double> Find(float[] drums)
         {
             var strength = Strength(drums);
-            var found = strength.Any(value => value > 0) ? Track(strength, PaceOf(strength)) : new List<int>();
+            var found = strength.Any(value => value > 0) ? Track(strength, Enumerable.Repeat(PaceOf(strength), strength.Length).ToArray(), Tightness) : new List<int>();
             if (found.Count < 9) throw new FormatException("Şarkıda düzenli bir vuruş duyulmuyor.");
             var times = found.Select(frame => frame * Voice.Sec).ToArray();
             var smooth = times.Select((_, i) => LevelAt(times, i)).ToList();
@@ -25,7 +25,7 @@ namespace ProvaVoice.Making
         }
 
         /// <summary>Komşu vuruşlardan geçen doğrunun, sıradaki vuruştaki yeri.</summary>
-        static double LevelAt(double[] times, int index)
+        public static double LevelAt(double[] times, int index)
         {
             int from = Math.Max(0, index - 4), to = Math.Min(times.Length - 1, index + 4), count = to - from + 1;
             double x = 0, y = 0, xx = 0, xy = 0;
@@ -40,20 +40,23 @@ namespace ProvaVoice.Making
             return (y * xx - x * xy) / (count * xx - x * x);
         }
 
-        /// <summary>Her karede bütün bantların ortak güç artışı.</summary>
-        static double[] Strength(float[] sound)
+        /// <summary>Her karede bantların güç artışının ortancası, istenirse ortalaması.</summary>
+        public static double[] Strength(float[] sound, int bands = 128, double high = Voice.Rate / 2.0, bool mean = false)
         {
-            const int size = 2048, bands = 128, late = 1 + size / (2 * Voice.Hop);
-            var mel = Mel.Bands(sound, Voice.Rate, size, Voice.Hop, bands, 0, Voice.Rate / 2.0);
-            var top = float.MinValue;
-            foreach (var band in mel)
-                for (var i = 0; i < band.Length; i++) top = Math.Max(top, band[i] = 10 * (float)Math.Log10(Math.Max(1e-10f, band[i])));
+            const int size = 2048, late = 1 + size / (2 * Voice.Hop);
+            var mel = Mel.Bands(sound, Voice.Rate, size, Voice.Hop, bands, 0, high);
+            var top = Mel.ToDecibels(mel);
             var made = new double[mel[0].Length];
             Parallel.For(late, made.Length, frame =>
             {
                 var at = frame - late;
                 var rises = new float[bands];
                 for (var band = 0; band < bands; band++) rises[band] = Math.Max(0, Math.Max(mel[band][at + 1], top - 80) - Math.Max(mel[band][at], top - 80));
+                if (mean)
+                {
+                    made[frame] = rises.Average();
+                    return;
+                }
                 Array.Sort(rises);
                 made[frame] = (rises[bands / 2 - 1] + rises[bands / 2]) / 2;
             });
@@ -63,40 +66,57 @@ namespace ProvaVoice.Making
         /// <summary>Bir vuruşun kaç kare sürdüğü.</summary>
         static int PaceOf(double[] strength)
         {
-            const int size = 8 * Voice.Rate / Voice.Hop, half = size / 2;
-            var window = Fourier.Hann(size);
-            var fourier = new Fourier(2048);
-            int count = strength.Length;
-            double Padded(int at) => at < 0 ? strength[0] * (at + half) / half : at >= count ? strength[count - 1] * (count + half - 1 - at) / half : strength[at];
+            const int size = 8 * Voice.Rate / Voice.Hop;
+            var count = strength.Length;
             var sums = new double[size];
-            Parallel.For(0, count, () => (new double[2048], new double[2048], new double[size]), (frame, _, room) =>
+            WalkEchoes(strength, size, 1, () => new double[size], (_, echo, own) =>
             {
-                var (real, imaginary, own) = room;
-                Array.Clear(real, 0, real.Length);
-                Array.Clear(imaginary, 0, imaginary.Length);
-                for (var i = 0; i < size; i++) real[i] = Padded(frame - half + i) * window[i];
-                fourier.Run(real, imaginary);
-                for (var i = 0; i < real.Length; i++) (real[i], imaginary[i]) = (real[i] * real[i] + imaginary[i] * imaginary[i], 0);
-                fourier.Run(real, imaginary, true);
-                if (real[0] > 1e-30) for (var i = 0; i < size; i++) own[i] += real[i] / real[0];
-                return room;
-            }, room => { lock (sums) for (var i = 0; i < size; i++) sums[i] += room.Item3[i]; });
+                for (var i = 0; i < size; i++) own[i] += echo[i];
+            }, own => { lock (sums) for (var i = 0; i < size; i++) sums[i] += own[i]; });
             double Tempo(int lag) => 60.0 * Voice.Rate / (Voice.Hop * (double)lag);
             var period = Numbers.Best(Enumerable.Range(1, size - 1).Where(lag => Tempo(lag) < 320), lag => Math.Log(1 + 1e6 * sums[lag] / count) - 0.5 * Math.Pow(Math.Log(Tempo(lag) / Usual, 2), 2));
             return Numbers.Near((double)Voice.Rate / Voice.Hop * 60 / Tempo(period));
         }
 
-        /// <summary>Güçlü yerlerden geçen ve tempodan en az sapan vuruş dizisi.</summary>
-        static List<int> Track(double[] strength, int pace)
+        /// <summary>Çevresindeki size kare, kaç kare kaydırılınca kendisine ne kadar benziyor; her step karede bir ölçülür.</summary>
+        public static void WalkEchoes<T>(double[] strength, int size, int step, Func<T> open, Action<int, double[], T> hear, Action<T> close)
         {
-            int count = strength.Length, reach = pace;
+            var half = size / 2;
+            var window = Fourier.Hann(size);
+            var fourier = new Fourier(2048);
+            var count = strength.Length;
+            double Padded(int at) => at < 0 ? strength[0] * (at + half) / half : at >= count ? strength[count - 1] * (count + half - 1 - at) / half : strength[at];
+            Parallel.For(0, (count + step - 1) / step, () => (new double[2048], new double[2048], open()), (index, _, room) =>
+            {
+                var (real, imaginary, own) = room;
+                Array.Clear(real, 0, real.Length);
+                Array.Clear(imaginary, 0, imaginary.Length);
+                for (var i = 0; i < size; i++) real[i] = Padded(index * step - half + i) * window[i];
+                fourier.Run(real, imaginary);
+                for (var i = 0; i < real.Length; i++) (real[i], imaginary[i]) = (real[i] * real[i] + imaginary[i] * imaginary[i], 0);
+                fourier.Run(real, imaginary, true);
+                var whole = real[0];
+                for (var i = 0; i < size; i++) real[i] = whole > 1e-30 ? real[i] / whole : 0;
+                hear(index, real, own);
+                return room;
+            }, room => close(room.Item3));
+        }
+
+        /// <summary>Güçlü yerlerden geçen ve tempodan en az sapan vuruş dizisi.</summary>
+        /// <param name="paces">Her karede bir vuruşun kaç kare sürdüğü.</param>
+        public static List<int> Track(double[] strength, int[] paces, double tightness)
+        {
+            var count = strength.Length;
             double mean = strength.Average(), spread = Math.Sqrt(strength.Sum(value => (value - mean) * (value - mean)) / (count - 1));
+            var shapes = paces.Distinct().ToDictionary(pace => pace, pace => Enumerable.Range(0, 2 * pace + 1).Select(k => Math.Exp(-0.5 * Math.Pow((k - pace) * 32.0 / pace, 2))).ToArray());
             var score = new double[count];
             for (var i = 0; i < count; i++)
-                for (var k = Math.Max(0, i + reach - count + 1); k < Math.Min(i + reach, 2 * reach + 1); k++)
-                    score[i] += Math.Exp(-0.5 * Math.Pow((k - reach) * 32.0 / pace, 2)) * strength[i + reach - k] / spread;
-            var cost = new double[2 * pace + 1];
-            for (var gap = 1; gap < cost.Length; gap++) cost[gap] = Tightness * Math.Pow(Math.Log(gap) - Math.Log(pace), 2);
+            {
+                int reach = paces[i];
+                var shape = shapes[reach];
+                for (var k = Math.Max(0, i + reach - count + 1); k < Math.Min(i + reach, 2 * reach + 1); k++) score[i] += shape[k] * strength[i + reach - k] / spread;
+            }
+            var costs = paces.Distinct().ToDictionary(pace => pace, pace => Enumerable.Range(0, 2 * pace + 1).Select(gap => gap == 0 ? 0 : tightness * Math.Pow(Math.Log(gap) - Math.Log(pace), 2)).ToArray());
             var total = new double[count];
             var link = new int[count];
             var floor = 0.01 * score.Max();
@@ -104,7 +124,8 @@ namespace ProvaVoice.Making
             for (var i = 0; i < count; i++)
             {
                 var top = double.NegativeInfinity;
-                var before = -1;
+                int before = -1, pace = paces[i];
+                var cost = costs[pace];
                 for (var gap = Numbers.Near(pace / 2.0); gap <= 2 * pace && gap <= i; gap++)
                     if (total[i - gap] - cost[gap] > top) (top, before) = (total[i - gap] - cost[gap], i - gap);
                 total[i] = before >= 0 ? score[i] + top : score[i];
@@ -180,7 +201,7 @@ namespace ProvaVoice.Making
         /// <summary>Vuruşlar davulun kalın sesine denk gelmiyorsa yarım vuruş kaydırır.</summary>
         public static List<double> OnKick(float[] drums, int rate, List<double> beats)
         {
-            var low = LowPass(LowPass(drums.Select(value => (double)value).ToArray(), rate, 0.541196100146197), rate, 1.306562964876377);
+            var low = Curves.Pass(Curves.Pass(drums.Select(value => (double)value).ToArray(), rate, 120, 0.541196100146197), rate, 120, 1.306562964876377);
             double Strength(List<double> times) => times.Where(at => at > 0 && (at + 0.1) * rate < low.Length).Average(at =>
             {
                 int from = (int)(at * rate), to = (int)((at + 0.07) * rate);
@@ -190,20 +211,6 @@ namespace ProvaVoice.Making
             });
             var halves = Enumerable.Range(0, beats.Count - 1).Select(i => Numbers.Round3((beats[i] + beats[i + 1]) / 2)).ToList();
             return Strength(halves) > Strength(beats) * 1.05 ? halves : beats;
-        }
-
-        static double[] LowPass(double[] sound, int rate, double sharpness)
-        {
-            double turn = 2 * Math.PI * 120 / rate, alpha = Math.Sin(turn) / 2 / sharpness, scale = 1 + alpha;
-            double b = (1 - Math.Cos(turn)) / 2 / scale, a1 = -2 * Math.Cos(turn) / scale, a2 = (1 - alpha) / scale, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-            for (var i = 0; i < sound.Length; i++)
-            {
-                var x = sound[i];
-                var y = b * (x + 2 * x1 + x2) - a1 * y1 - a2 * y2;
-                (x2, x1, y2, y1) = (x1, x, y1, y);
-                sound[i] = y;
-            }
-            return sound;
         }
     }
 }
