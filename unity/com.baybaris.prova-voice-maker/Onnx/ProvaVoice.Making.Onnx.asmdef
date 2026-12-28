@@ -1,0 +1,17 @@
+{
+    "name": "ProvaVoice.Making.Onnx",
+    "rootNamespace": "ProvaVoice.Making",
+    "references": [
+        "ProvaVoice.Making"
+    ],
+    "includePlatforms": [
+        "Editor",
+        "WindowsStandalone64"
+    ],
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "Microsoft.ML.OnnxRuntime.dll"
+    ],
+    "autoReferenced": true,
+    "noEngineReferences": true
+}
