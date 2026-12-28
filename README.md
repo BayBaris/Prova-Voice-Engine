@@ -80,7 +80,7 @@ Motorun yapısı [docs/engine-structure.html](docs/engine-structure.html), şark
 { "34.40": { "tomorrow": [36.27, 36.66, 37.8] } }
 ```
 
-`checks.json`, `fixes.json` ve `patterns.json` haritadan ayrı durur, harita yeniden üretilince korunur.
+`checks.json`, `fixes.json` ve `patterns.json` haritadan ayrı durur, harita yeniden üretilince korunur. Ekranda bakılan satır, motor sonradan başka yer bulsa bile elle bırakılan anda başlar.
 
 ## Harita biçimi
 

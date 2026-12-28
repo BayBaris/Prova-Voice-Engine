@@ -10,12 +10,13 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from prova_voice.beats import set_to_beat
 from prova_voice.ends import settle_ends
 from prova_voice.fixes import fix_words
 from prova_voice.languages import LANGUAGES
 from prova_voice.lyrics import has_stamps, read_lyrics, read_plain, restamp, write_lyrics
 from prova_voice.mapper import drop_late_words
-from prova_voice.placing import LETTER, find_marks
+from prova_voice.placing import LETTER, find_marks, mend_marks
 from prova_voice.review import apply_checks, doubtful_lines, follow_checks, match_checks
 from prova_voice.screen import Desk, Server, make_handler
 from prova_voice.song_folder import add_song, plain_name
@@ -160,6 +161,22 @@ class Rules(unittest.TestCase):
         checks = [{"start": 3.0, "by": -1.99}, {"start": 1.0, "by": 1.97}, {"start": 9.0, "by": 0.1}]
         self.assertEqual(follow_checks(song, checks), checks)
         self.assertEqual(song, two_lines())
+
+    def testCheckedLineStaysWhereItWasPut(self):
+        song = two_lines()
+        self.assertEqual(follow_checks(song, [{"start": 2.8, "by": 0.1}, {"start": 1.1, "by": 0}]), [])
+        self.assertEqual([line["start"] for line in song["lines"]], [1.1, 2.9])
+
+    def testOnlyTheMiddleLeavesTheBeat(self):
+        words = [Word("I", at, at + 0.2, [at], 1.0) for at in (*range(1, 31), 31.1, 32.12)]
+        set_to_beat([words], list(range(40)), Voice(None, None, np.zeros(4000)), 4)
+        self.assertAlmostEqual(words[-2].start, 31, delta=0.01)
+        self.assertAlmostEqual(words[-1].start, 32.12, delta=0.01)
+
+    def testStrayRepeatReturnsToItsPlace(self):
+        lines, marks = [["a"], ["b"], ["c"]] * 4, [at + 10 * turn for turn in range(4) for at in (1.0, 4.0, 8.0)]
+        self.assertEqual(mend_marks(lines, marks), marks)
+        self.assertEqual(mend_marks(lines, marks[:4] + [12.5] + marks[5:]), marks)
 
     def testNearestCheckOwnsTheLine(self):
         checks = [{"start": 3.3, "by": -0.2}, {"start": 3.1, "by": 0.1}, {"start": 9.0, "by": 0}]

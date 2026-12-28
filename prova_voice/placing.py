@@ -1,7 +1,7 @@
 import numpy as np
 
 from .voice import SEC
-from .words import Word
+from .words import Word, plain_text
 
 LETTER = 0.02
 
@@ -67,7 +67,28 @@ def find_marks(lines, chances, voice, language):
         raise ValueError("söz şarkıya sığmıyor: şarkı ile söz birbirinin mi?")
     found, _, _ = place_letters(words, chances, coarse, near, 0, len(chances), language)
     first = np.cumsum([0] + [len(line) for line in lines])
-    return [round(found[at][0] * LETTER, 2) for at in first[:-1]]
+    return mend_marks(lines, [round(found[at][0] * LETTER, 2) for at in first[:-1]])
+
+
+def mend_marks(lines, marks):
+    """Başka yerde aynı komşularıyla yinelenen bir satır oradakinden farklı aralıkta kaldıysa, onu tekrarlarının aralığına çeker."""
+    texts = [plain_text(" ".join(line)) for line in lines]
+
+    def usual_gap(index):
+        gaps = [marks[k + 1] - marks[k] for k in range(len(marks) - 1) if texts[k:k + 2] == texts[index:index + 2]]
+        usual = float(np.median(gaps))
+        return usual if len(gaps) > 2 and sum(abs(gap - usual) < 0.25 for gap in gaps) * 2 > len(gaps) else None
+
+    mended = list(marks)
+    for index in range(1, len(marks) - 1):
+        before, after = usual_gap(index - 1), usual_gap(index)
+        if before is None or after is None:
+            continue
+        hopes = marks[index - 1] + before, marks[index + 1] - after
+        # İki komşu aynı yeri gösteriyorsa yanlış olan komşu değil, satırın kendisidir.
+        if abs(hopes[0] - hopes[1]) < 0.5 < abs(sum(hopes) / 2 - marks[index]):
+            mended[index] = round(sum(hopes) / 2, 2)
+    return mended
 
 
 def place_lines(lines, chances, voice, language, spare=0.1):

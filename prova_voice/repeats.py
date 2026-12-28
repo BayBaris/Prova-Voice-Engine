@@ -105,8 +105,7 @@ def match_repeats(lines, voice):
         trust = np.array([[word.trust + 0.02 for word in group[i]] for i in known])
         steps = np.array([weighted_median(place[:, w], trust[:, w]) for w in range(place.shape[1])])
         shared = lambda at: np.mean([voice.peak(begin + at, 2) for begin in begins])
-        usual = -float(np.median([slides[i] for i in known]))
-        lead = max(np.arange(-0.5, 0.5, SEC), key=lambda move: np.mean([shared(step + move) for step in steps]) - 0.5 * abs(move - usual))
+        lead = -float(np.median([slides[i] for i in known]))
         steps = [max(np.arange(-0.08, 0.081, SEC), key=lambda move: shared(step + lead + move) - abs(move)) + step + lead for step in steps]
         for i, begin in zip(known, begins):
             for word, step in zip(group[i], np.maximum.accumulate(steps)):

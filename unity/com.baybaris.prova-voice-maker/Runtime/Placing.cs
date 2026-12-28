@@ -30,7 +30,30 @@ namespace ProvaVoice.Making
             var found = PlaceLetters(words, 0, chances.Length).Found;
             var marks = new List<double>();
             for (int i = 0, at = 0; i < lines.Count; at += lines[i++].Length) marks.Add(Math.Round(found[at][0] * Letter, 2));
-            return marks;
+            return MendMarks(lines, marks);
+        }
+
+        /// <summary>Başka yerde aynı komşularıyla yinelenen bir satır oradakinden farklı aralıkta kaldıysa, onu tekrarlarının aralığına çeker.</summary>
+        internal static List<double> MendMarks(List<string[]> lines, List<double> marks)
+        {
+            var texts = lines.Select(line => Lines.Plain(string.Join(" ", line))).ToList();
+
+            double? UsualGap(int index)
+            {
+                var gaps = Enumerable.Range(0, marks.Count - 1).Where(k => texts[k] == texts[index] && texts[k + 1] == texts[index + 1]).Select(k => marks[k + 1] - marks[k]).ToList();
+                var usual = Numbers.Median(gaps);
+                return gaps.Count > 2 && gaps.Count(gap => Math.Abs(gap - usual) < 0.25) * 2 > gaps.Count ? usual : (double?)null;
+            }
+
+            var mended = marks.ToList();
+            for (var index = 1; index < marks.Count - 1; index++)
+            {
+                if (!(UsualGap(index - 1) is { } before) || !(UsualGap(index) is { } after)) continue;
+                double first = marks[index - 1] + before, second = marks[index + 1] - after, hope = (first + second) / 2;
+                // İki komşu aynı yeri gösteriyorsa yanlış olan komşu değil, satırın kendisidir.
+                if (Math.Abs(first - second) < 0.5 && Math.Abs(hope - marks[index]) > 0.5) mended[index] = Math.Round(hope, 2);
+            }
+            return mended;
         }
 
         /// <summary>Her satırı kendi zamanının çevresinde arar; kelimelerin ve harflerin başladığı anları verir.</summary>

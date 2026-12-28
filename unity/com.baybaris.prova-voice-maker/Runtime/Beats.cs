@@ -8,7 +8,7 @@ namespace ProvaVoice.Making
     /// <summary>Davuldan vuruşları bulur ve sözleri onlara oturtur.</summary>
     static class Beats
     {
-        const double Usual = 118, Tightness = 250;
+        const double Usual = 118, Tightness = 250, Between = 0.45;
 
         /// <summary>Şarkının baştan sona vuruşları; davulun sustuğu baş ve son aynı tempoyla doldurulur.</summary>
         public static List<double> Find(float[] drums)
@@ -142,7 +142,7 @@ namespace ProvaVoice.Making
             return (Math.Sqrt(x * x + y * y), Math.Atan2(y, x));
         }
 
-        /// <summary>Kelime ve hece başlarını vuruşun en yakın bölmesine oturtur; şarkıcı belirgin biçimde vuruşun dışında başlıyorsa ona uyar.</summary>
+        /// <summary>Kelime ve hece başlarını vuruşun en yakın bölmesine oturtur; şarkıcı belirgin biçimde vuruşun dışında ya da iki bölmenin tam ortasında başlıyorsa ona uyar.</summary>
         public static (double Lean, double Step) SetTo(List<List<Word>> lines, List<double> beats, Voice voice, int split)
         {
             var grid = new double[(beats.Count - 1) * split];
@@ -156,7 +156,9 @@ namespace ProvaVoice.Making
             {
                 var beat = Numbers.Nearest(grid, at);
                 var frame = voice.Refine(Numbers.Near(at / Voice.Sec), 7);
-                return voice.Cue[voice.Clip(frame)] > 0.35 && Math.Abs(frame * Voice.Sec - beat) > 0.03 ? frame * Voice.Sec : beat;
+                if (voice.Cue[voice.Clip(frame)] > 0.35 && Math.Abs(frame * Voice.Sec - beat) > 0.03) return frame * Voice.Sec;
+                // Ortada kalan an, küçük bir farkla öbür bölmeye atlamasın diye olduğu yerde bırakılır.
+                return Math.Abs(at - beat) > Between * step ? at : beat;
             }
 
             var last = -1.0;

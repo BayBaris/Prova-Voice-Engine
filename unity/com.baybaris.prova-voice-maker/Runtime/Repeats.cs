@@ -130,8 +130,7 @@ namespace ProvaVoice.Making
             var begins = group.Select((line, r) => line[0].Start + slides[r]).ToArray();
             var steps = Enumerable.Range(0, group[0].Count).Select(w => Numbers.WeightedMedian(group.Select(line => line[w].Start - line[0].Start).ToArray(), group.Select(line => line[w].Trust + 0.02).ToArray())).ToArray();
             double Shared(double at) => begins.Average(begin => voice.Peak(begin + at, 2));
-            var usual = -Numbers.Median(slides);
-            var lead = Numbers.Best(Numbers.Steps(-0.5, 0.5, Voice.Sec), move => steps.Average(step => Shared(step + move)) - 0.5 * Math.Abs(move - usual));
+            var lead = -Numbers.Median(slides);
             steps = Numbers.RunningMax(steps.Select(step => Numbers.Best(Numbers.Steps(-0.08, 0.081, Voice.Sec), move => Shared(step + lead + move) - Math.Abs(move)) + step + lead));
             for (var r = 0; r < group.Count; r++)
             {

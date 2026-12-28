@@ -39,10 +39,13 @@ def match_checks(song, checks):
 
 
 def follow_checks(song, checks):
-    """Elle verilen kaydırmaları haritaya işler; yerine oturmayan her kaydırmanın kaydını verir."""
+    """Elle verilen kaydırmaları haritaya işler; yerine oturmayan her kaydırmanın kaydını verir.
+
+    Bakılan satır, motor sonradan başka yere koysa bile elle verilen anda başlar."""
     found = match_checks(song, checks)
     lost = [check for check in checks if not any(check is each for each in found.values())]
-    moves = [(check, shift_line, (index, check["by"])) for index, check in found.items() if check["by"]]
+    away = {index: round(check["start"] + check["by"] - song["lines"][index]["start"], 3) for index, check in found.items()}
+    moves = [(check, shift_line, (index, away[index])) for index, check in found.items() if away[index]]
     moves += [(check, shift_word, (index, move["word"], move["by"], move["text"])) for index, check in found.items() for move in check.get("words", []) if move["by"]]
     # Bir kaydırmanın yeri, komşusu kaydırılınca açılabilir; bu yüzden sığmayan yeniden denenir.
     while moves:

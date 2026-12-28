@@ -5,6 +5,8 @@ from scipy.signal import butter, sosfilt
 
 from .voice import HOP, RATE, SEC
 
+BETWEEN = 0.45
+
 
 def find_beats(path):
     """Davuldan vuruşları bulur; davulun sustuğu baş ve sonu aynı tempoyla doldurur."""
@@ -33,7 +35,7 @@ def split_of(lines, beats):
 
 
 def set_to_beat(lines, beats, voice, split):
-    """Kelime ve hece başlarını vuruşun en yakın bölmesine oturtur; şarkıcı belirgin biçimde vuruşun dışında başlıyorsa ona uyar."""
+    """Kelime ve hece başlarını vuruşun en yakın bölmesine oturtur; şarkıcı belirgin biçimde vuruşun dışında ya da iki bölmenin tam ortasında başlıyorsa ona uyar."""
     grid = np.array([a + (b - a) * k / split for a, b in zip(beats, beats[1:]) for k in range(split)])
     step = float(np.median(np.diff(grid)))
     starts = np.array([word.start for line in lines for word in line])
@@ -45,7 +47,10 @@ def set_to_beat(lines, beats, voice, split):
     def settle(at):
         beat = nearest(at)
         frame = voice.refine(round(at / SEC), 7)
-        return frame * SEC if voice.cue[min(frame, len(voice.cue) - 1)] > 0.35 and abs(frame * SEC - beat) > 0.03 else beat
+        if voice.cue[min(frame, len(voice.cue) - 1)] > 0.35 and abs(frame * SEC - beat) > 0.03:
+            return frame * SEC
+        # Ortada kalan an, küçük bir farkla öbür bölmeye atlamasın diye olduğu yerde bırakılır.
+        return at if abs(at - beat) > BETWEEN * step else beat
 
     moves = []
     last = -1.0
