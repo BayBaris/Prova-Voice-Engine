@@ -27,6 +27,11 @@ def write_game_sound(source, target):
     run("ffmpeg", "-y", "-loglevel", "error", "-i", source, "-vn", "-map_metadata", "-1", "-ar", RATE, "-c:a", "libvorbis", "-q:a", 6, target)
 
 
+def length_of(path):
+    """Sesin süresi, saniye."""
+    return float(json.loads(run("ffprobe", "-v", "error", "-of", "json", "-show_entries", "format=duration", path))["format"]["duration"])
+
+
 def read_tags(path):
     """Dosyanın içindeki şarkı ve sanatçı adı."""
     found = json.loads(run("ffprobe", "-v", "error", "-of", "json", "-show_entries", "format_tags:stream_tags", path))

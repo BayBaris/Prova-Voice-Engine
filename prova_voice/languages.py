@@ -64,6 +64,11 @@ def turkish_capitals(text):
     return text.translate(str.maketrans("iıâîûÂÎÛ", "İIAİUAİU")).upper()
 
 
+def language_of(lyrics):
+    """Sözde Türkçeye özgü harf varsa Türkçe, yoksa İngilizce."""
+    return "tr" if sum(char in "ğşıçöüİĞŞÇÖÜ" for char in lyrics) * 100 > len(lyrics) else "en"
+
+
 LANGUAGES = {
     "en": Language("en", "-|ETAONIHSRDLUMWCFGYPBVK'XJQZ", str.upper, english_syllables, "WAV2VEC2_ASR_BASE_960H"),
     "tr": Language("tr", "-|ABCÇDEFGĞHIİJKLMNOÖPQRSŞTUÜVWXYZ", turkish_capitals, turkish_syllables,

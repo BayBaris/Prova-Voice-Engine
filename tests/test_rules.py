@@ -10,10 +10,11 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from prova_voice.archive import find_lyrics, split_name
 from prova_voice.beats import set_to_beat
 from prova_voice.ends import settle_ends
 from prova_voice.fixes import fix_words
-from prova_voice.languages import LANGUAGES
+from prova_voice.languages import LANGUAGES, language_of
 from prova_voice.lyrics import has_stamps, read_lyrics, read_plain, restamp, write_lyrics
 from prova_voice.mapper import drop_late_words
 from prova_voice.placing import LETTER, find_marks, mend_marks
@@ -141,6 +142,15 @@ class Rules(unittest.TestCase):
         frames = round(len(chances) * LETTER / SEC)
         marks = find_marks([["hey"], ["you"]], chances, Voice(None, np.ones(frames), np.zeros(frames)), ENGLISH)
         self.assertEqual(marks, [1.0, 6.0])
+
+    def testEveryVoiceAfterSilenceGetsItsLine(self):
+        chances = np.full((500, len(ENGLISH.table)), -8.0)
+        chances[:, 0] = 0
+        frames = np.arange(round(len(chances) * LETTER / SEC)) * SEC
+        power = ((frames > 1) & (frames < 2) | (frames > 6) & (frames < 7)).astype(float)
+        marks = find_marks([["hello", "there", "stranger"], ["hello", "again", "stranger"]], chances, Voice(None, power, np.zeros(len(frames))), ENGLISH)
+        self.assertAlmostEqual(marks[0], 1, delta=0.25)
+        self.assertAlmostEqual(marks[1], 6, delta=0.25)
 
     def testLyricsLongerThanSongAreRefused(self):
         silent = Voice(None, np.ones(10), np.zeros(10))
@@ -288,6 +298,19 @@ class Rules(unittest.TestCase):
             server.shutdown()
             server.server_close()
             desk.close()
+
+    def testUsualTextOfTheSameSongIsPicked(self):
+        hit = lambda artist, seconds, text: {"trackName": "Uzun Yol", "artistName": artist, "duration": seconds, "plainLyrics": text}
+        hits = [hit("Kuzey", 200, "a\nb"), hit("Kuzey", 201, "a\nb\nc"), hit("KUZEY", 202, "A\nb\nc!"), hit("Güney", 200, "x"), hit("Kuzey", 260, "y"), hit("Kuzey", 200, None)]
+        self.assertEqual(find_lyrics("uzun yol", "Kuzey, Batı", 200, lambda query: hits), "a\nb\nc")
+        self.assertIsNone(find_lyrics("Başka", "Kuzey", 200, lambda query: hits))
+
+    def testNamesComeFromTheFile(self):
+        self.assertEqual(split_name("Kuzey - Uzun Yol (Official Video) [4K]"), ("Uzun Yol", "Kuzey"))
+        self.assertEqual(split_name("kayit_01"), ("kayit 01", ""))
+
+    def testLanguageIsGuessed(self):
+        self.assertEqual([language_of(text) for text in ("Uzun yolun sonuna gün doğuyor", "Long is the road")], ["tr", "en"])
 
     def testFolderNameIsPlainAscii(self):
         self.assertEqual([plain_name(title) for title in ("Işığın Şarkısı", "I Can't", "♪")], ["isigin-sarkisi", "i-cant", "song"])

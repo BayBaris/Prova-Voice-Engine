@@ -1,9 +1,13 @@
 import argparse
 import sys
+import tempfile
 from pathlib import Path
 
-from .languages import LANGUAGES
+from .archive import find_lyrics, split_name
+from .languages import LANGUAGES, language_of
+from .lyrics import read_rows
 from .song_folder import add_song, prepare
+from .sound import length_of, read_tags
 
 
 def read_command():
@@ -11,11 +15,11 @@ def read_command():
     commands = parser.add_subparsers(dest="command", required=True)
     add = commands.add_parser("add", help="yeni şarkı ekler ve haritasını çıkarır")
     add.add_argument("audio", type=Path, help="şarkının ses dosyası")
-    add.add_argument("lyrics", type=Path, help="satır zamanlı .lrc ya da düz metin sözler")
+    add.add_argument("lyrics", type=Path, nargs="?", help="satır zamanlı .lrc ya da düz metin sözler (verilmezse arşivde adıyla aranır)")
     add.add_argument("--to", type=Path, help="kurulacak şarkı klasörü (varsayılan: sesin yanında, şarkının adıyla)")
     add.add_argument("--title", help="şarkının adı (varsayılan: dosyadaki etiket)")
     add.add_argument("--artist", help="sanatçı (varsayılan: dosyadaki etiket)")
-    add.add_argument("--language", choices=LANGUAGES, default="en")
+    add.add_argument("--language", choices=LANGUAGES, help="varsayılan: sözün harflerinden anlaşılır")
     add.add_argument("--vocals", type=Path, help="elde ayrı vokal kaydı varsa")
     add.add_argument("--drums", type=Path, help="elde ayrı davul kaydı varsa")
     again = commands.add_parser("map", help="var olan şarkı klasörünün haritasını yeniden çıkarır")
@@ -28,6 +32,22 @@ def read_command():
     models.add_argument("--to", type=Path, default=Path("unity/Demo/Assets/StreamingAssets/ProvaVoice"), help="modellerin yazılacağı klasör (varsayılan: deneme projesi)")
     models.add_argument("--libraries", type=Path, default=Path("unity/com.baybaris.prova-voice-maker/Plugins/x86_64"), help="kitaplıkların yazılacağı klasör (varsayılan: paketin içi)")
     return parser.parse_args()
+
+
+def fetch_lyrics(options, target):
+    """Sözü verilmeyen şarkının sözünü arşivden bulup dosyaya yazar."""
+    known = read_tags(options.audio)
+    if not all(known):
+        known = split_name(known[0] or options.audio.stem)
+    options.title, options.artist = options.title or known[0], options.artist or known[1]
+    if not options.artist:
+        raise ValueError("söz arşivde aranamadı: söyleyenin adı bilinmiyor, --artist ile ver")
+    lyrics = find_lyrics(options.title, options.artist, length_of(options.audio))
+    if not lyrics:
+        raise ValueError(f"söz arşivde yok: {options.artist}, {options.title}. Sözü bir .txt dosyasına yazıp komuta ekle")
+    target.write_text(lyrics, encoding="utf-8")
+    print(f"söz arşivden alındı: {len(lyrics.splitlines())} satır, {options.artist}, {options.title}")
+    return target
 
 
 def main():
@@ -44,7 +64,10 @@ def main():
             return export_models(options.to)
         if options.command == "add":
             stems = {name: path for name, path in (("vocals", options.vocals), ("drums", options.drums)) if path}
-            folder = add_song(options.audio, options.lyrics, options.to, options.title, options.artist, options.language, stems)
+            with tempfile.TemporaryDirectory() as place:
+                lyrics = options.lyrics or fetch_lyrics(options, Path(place) / "lyrics.txt")
+                language = options.language or language_of("\n".join(read_rows(lyrics)))
+                folder = add_song(options.audio, lyrics, options.to, options.title, options.artist, language, stems)
         else:
             folder = options.folder
         folder = folder.resolve()

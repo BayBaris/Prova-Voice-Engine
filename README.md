@@ -16,17 +16,23 @@ Windows ve Linux'ta ortam 4,5 GB kadar yer tutar, çünkü PyTorch NVIDIA deste�
 
 ## Şarkı eklemek
 
-Bir ses dosyası ve sözleri yeter. Ekranla eklemek için:
+Bir ses dosyası yeter; sözü araç bulur, bulamazsa sen verirsin. Ekranla eklemek için:
 
 ```powershell
 uv run prova-voice screen
 ```
 
-Tarayıcıda yalnız bu bilgisayardan açılan bir sayfa gelir: ses dosyası seçilir, sözler yapıştırılır, araç satırları sese yerleştirir. Sonra yalnız emin olmadığı satırları çalıp sorar. "Bütün satırlar" sayfasında her satır dinlenir, erkene ya da geçe alınır. Satırın içinde tek bir kelime kaymışsa ses çizimindeki çizgisinden, bitişi yanlışsa boyalı yerin sağ kenarından tutulup taşınır; bambaşka yere düşmüş satır, duyulduğu an basılarak yeniden aratılır. "Yavaş" açılınca şarkı, perdesi değişmeden, sözlere bir saniye kala 0,6 hıza iner; sözsüz yerler normal akar. Ses yüksekliği şarkı başlamadan da ayarlanır ve hatırlanır; ilk açılışta düşüktür. Sonuç `.lrc` olarak kaydedilir, oyuna gidecek harita ve ses de `songs/` altındaki şarkı klasöründe durur.
+Tarayıcıda yalnız bu bilgisayardan açılan bir sayfa gelir: ses dosyası seçilir, sözü [LRCLIB](https://lrclib.net/) arşivinde adıyla aranır ya da yapıştırılır, araç satırları sese yerleştirir. Arşive yalnız şarkının ve söyleyenin adı gider; arşivin zamanları kullanılmaz, çünkü hece oyununa yetecek kadar tutmuyor. Sonra yalnız emin olmadığı satırları çalıp sorar. "Bütün satırlar" sayfasında her satır dinlenir, erkene ya da geçe alınır. Satırın içinde tek bir kelime kaymışsa ses çizimindeki çizgisinden, bitişi yanlışsa boyalı yerin sağ kenarından tutulup taşınır; bambaşka yere düşmüş satır, duyulduğu an basılarak yeniden aratılır. "Yavaş" açılınca şarkı, perdesi değişmeden, sözlere bir saniye kala 0,6 hıza iner; sözsüz yerler normal akar. Ses yüksekliği şarkı başlamadan da ayarlanır ve hatırlanır; ilk açılışta düşüktür. Sonuç `.lrc` olarak kaydedilir, oyuna gidecek harita ve ses de `songs/` altındaki şarkı klasöründe durur.
 
-Araç her kaymayı fark edemez: denenen beş şarkıda, sözleri düz metin verilince kaymış 60 satırın 48'ini sordu. Baştan sona bir kere dinlemek iyi olur.
+Araç her kaymayı fark edemez: denenen yedi şarkıda, sözleri düz metin verilince kaymış 39 satırın 26'sını sordu. Baştan sona bir kere dinlemek iyi olur.
 
 Komutla eklemek için:
+
+```powershell
+uv run prova-voice add "sarki.mp3" --to songs/sarki
+```
+
+Sözü kendin vereceksen:
 
 ```powershell
 uv run prova-voice add "sarki.mp3" "sarki.lrc" --to songs/sarki
@@ -36,7 +42,7 @@ Söz, satır zamanlı bir `.lrc` ya da düz metin (`.txt`) olabilir. Düz metind
 
 Tek sesle söylenen örnek şarkıda düz metin, zamanlı dosyayla aynı sonucu verdi. Geri vokallerin sözün üstüne bindiği şarkıda satır kayabilir; elde `.lrc` varsa onu ver.
 
-Türkçe şarkıda `--language tr` eklenir. Şarkının ve sanatçının adı dosyanın etiketinden gelir; `--title` ve `--artist` ile değiştirilir. Vokal ya da davul kaydı elde ayrıca varsa `--vocals` ve `--drums` ile verilir, ikisi de verilirse ayırma adımı atlanır. Bu kayıtlar şarkıyla aynı anda başlamalı ve aynı uzunlukta olmalıdır.
+Dil sözün harflerinden anlaşılır, yanlışsa `--language tr` ya da `--language en` eklenir. Şarkının ve sanatçının adı dosyanın etiketinden, etiket yoksa "Söyleyen - Şarkı" biçimindeki dosya adından gelir; `--title` ve `--artist` ile değiştirilir. Vokal ya da davul kaydı elde ayrıca varsa `--vocals` ve `--drums` ile verilir, ikisi de verilirse ayırma adımı atlanır. Bu kayıtlar şarkıyla aynı anda başlamalı ve aynı uzunlukta olmalıdır.
 
 Düzeltmelerden sonra haritayı yeniden çıkarmak için:
 

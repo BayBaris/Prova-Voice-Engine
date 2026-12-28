@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import shutil
 import sys
@@ -9,14 +10,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
+from .archive import find_lyrics, split_name
 from .ends import LEAST
-from .languages import LANGUAGES
+from .languages import LANGUAGES, language_of
 from .lyrics import read_lyrics, restamp
 from .mapper import map_song
 from .review import apply_checks, doubtful_lines, follow_checks, match_checks, read_checks, vocal_shape, write_checks
 from .song_folder import SOUNDS, add_song, plain_name, prepare
 from .song_map import write_map
-from .sound import read_tags
+from .sound import length_of, read_tags
 from .voice import listen
 
 LARGEST = 400 * 1024 * 1024
@@ -69,28 +71,43 @@ class Desk:
                     raise ValueError("Dosya yarım geldi, yeniden dene.")
                 file.write(piece)
                 length -= len(piece)
+        title, artist = read_tags(target)
+        if not (title and artist):
+            title, artist = split_name(title or Path(name).stem)
+        return {"title": title, "artist": artist}
 
-    def start(self, lyrics, language, title):
-        """Yüklenen şarkıyı ve sözleri işlemeye başlar."""
+    def sound(self):
         audio = next(self.uploads.glob("*.*"), None)
         if not audio:
             raise ValueError("Önce ses dosyasını seç.")
+        return audio
+
+    def search(self, title, artist):
+        """Yüklenen şarkının sözü arşivde varsa metni ve dili; yoksa ikisi de boş."""
+        if not title or not artist:
+            raise ValueError("Aramak için şarkının ve söyleyenin adını yaz.")
+        lyrics = find_lyrics(title, artist, length_of(self.sound()))
+        return {"lyrics": lyrics, "language": lyrics and language_of(lyrics)}
+
+    def start(self, lyrics, language, title, artist):
+        """Yüklenen şarkıyı ve sözleri işlemeye başlar."""
+        audio = self.sound()
         if language not in LANGUAGES:
             raise ValueError("Bu dil yok.")
         with self.lock:
             if self.work["running"]:
                 raise ValueError("Bir şarkı zaten işleniyor.")
             self.work = {"running": True, "step": "şarkı açılıyor", "error": "", "name": ""}
-        threading.Thread(target=self.run, args=(audio, lyrics, language, title), daemon=True).start()
+        threading.Thread(target=self.run, args=(audio, lyrics, language, title, artist), daemon=True).start()
 
-    def run(self, audio, lyrics, language, title):
+    def run(self, audio, lyrics, language, title, artist):
         tell = lambda step: self.work.update(step=step)
         folder = None
         try:
             with tempfile.TemporaryDirectory() as place:
                 text = Path(place) / "sozler.txt"
                 text.write_text(lyrics, encoding="utf-8")
-                folder = add_song(audio, text, self.free_folder(audio, title), title or None, language=language)
+                folder = add_song(audio, text, self.free_folder(audio, title), title or None, artist or None, language)
             prepare(folder, tell)
             tell("heceler yerleştiriliyor")
             map_song(folder)
@@ -258,14 +275,16 @@ def make_handler(desk):
         def write(self, url):
             length = int(self.headers.get("Content-Length") or 0)
             if url.path == "/upload":
-                desk.keep_upload(parse_qs(url.query).get("name", [""])[0], self.rfile, length)
-                return self.send(200, {})
+                return self.send(200, desk.keep_upload(parse_qs(url.query).get("name", [""])[0], self.rfile, length))
             if length > 1 << 20:
                 raise ValueError("Söz metni çok uzun.")
             data = json.loads(self.rfile.read(length) or b"{}")
             parts = url.path.strip("/").split("/")
+            title, artist = (str(data.get(name, "")).strip() for name in ("title", "artist"))
+            if parts == ["lyrics"]:
+                return self.send(200, desk.search(title, artist))
             if parts == ["songs"]:
-                desk.start(str(data.get("lyrics", "")), data.get("language"), str(data.get("title", "")).strip())
+                desk.start(str(data.get("lyrics", "")), data.get("language"), title, artist)
                 return self.send(200, {})
             if len(parts) == 3 and parts[0] == "songs" and parts[2] == "check":
                 return self.send(200, desk.check(parts[1], data.get("line"), float(data.get("by", 0)), data.get("word"), None if data.get("long") is None else float(data["long"])))
@@ -289,6 +308,8 @@ def make_handler(desk):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    # Windows bu izinle iki ekranı aynı kapıda açar ve istekleri eskisine verir.
+    allow_reuse_address = os.name != "nt"
 
     def handle_error(self, request, client_address):
         """Sekmesi kapanan tarayıcının yarım bıraktığı bağlantı hata sayılmaz."""
@@ -300,7 +321,11 @@ def open_screen(songs, port=0, show=True):
     """Ekranı yalnız bu bilgisayardan açılan bir adreste sunar; Ctrl+C ile kapanır."""
     songs.mkdir(parents=True, exist_ok=True)
     desk = Desk(songs.resolve())
-    server = Server(("127.0.0.1", port), make_handler(desk))
+    try:
+        server = Server(("127.0.0.1", port), make_handler(desk))
+    except OSError:
+        desk.close()
+        raise ValueError(f"{port} numaralı kapı dolu; ekran zaten açık olabilir") from None
     address = f"http://127.0.0.1:{server.server_port}/"
     print(f"ekran açık: {address}\nşarkılar: {desk.songs}\nkapatmak için Ctrl+C", flush=True)
     if show:

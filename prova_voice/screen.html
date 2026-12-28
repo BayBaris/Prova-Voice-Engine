@@ -47,6 +47,11 @@ section.on{display:flex}
 .drop b{display:block;font-size:18px;margin-bottom:4px}
 .drop span{color:var(--soft)}
 .tongue{display:flex;gap:8px;margin-bottom:22px}
+.give .names{display:grid;gap:12px;margin-bottom:22px}
+.give .names label{color:var(--soft);font-size:15px}
+.give .names input{display:block;width:100%;margin-top:4px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px;color:var(--ink);font-size:16px}
+.give .names button{justify-self:start}
+.give .news{color:var(--soft);font-size:15px;margin-bottom:12px;min-height:23px}
 .give .loud{margin-bottom:30px}
 .give .loud input{flex:1}
 .tongue button{padding:9px 18px;border-radius:6px;border:1px solid var(--line)}
@@ -126,8 +131,9 @@ section.on{display:flex}
   <div class="top"><a class="brand" href="/">Prova <i>Voice Engine</i></a></div>
   <form class="give">
     <div>
-      <h1>Şarkıyı ver, sözleri yapıştır.</h1>
+      <h1>Şarkıyı ver, sözünü bulalım.</h1>
       <label class="drop"><input type="file" id="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.wma"><b id="fileName">Ses dosyasını seç</b><span id="fileHint">ya da buraya sürükleyip bırak</span></label>
+      <div class="names"><label>Şarkı<input type="text" id="songTitle" autocomplete="off"></label><label>Söyleyen<input type="text" id="singer" autocomplete="off"></label><button type="button" class="plain" id="find" disabled>Sözünü arşivde ara</button></div>
       <div class="tongue"><button type="button" data-code="tr" aria-pressed="true">Türkçe</button><button type="button" data-code="en" aria-pressed="false">İngilizce</button></div>
       <div class="slot"></div>
       <button class="solid" id="go">Sözleri eşitle</button>
@@ -136,6 +142,7 @@ section.on{display:flex}
     </div>
     <div>
       <label class="words" for="lyrics">Şarkının sözleri</label>
+      <p class="news" id="news" role="status">Dosyayı seçince söz arşivde aranır. Arşive yalnız şarkının ve söyleyenin adı gider.</p>
       <textarea id="lyrics" spellcheck="false" placeholder="Her satıra bir dize"></textarea>
       <small>Söylendiği sırayla yaz, nakarat her geldiğinde tekrar et. Elinde .lrc varsa onu da yapıştırabilirsin.</small>
     </div>
@@ -307,23 +314,50 @@ for(const box of slows)box.onchange=async()=>{
 addEventListener('click',e=>{if(e.detail&&e.target.type==='checkbox')e.target.blur()});
 
 // Giriş
-function choose(chosen){if(!chosen)return;file=chosen;$('fileName').textContent=file.name;$('fileHint').textContent='Değiştirmek için başka bir dosya seç'}
+let sent=Promise.resolve(),found='';
+function choose(chosen){
+  if(!chosen)return;
+  file=chosen;
+  $('fileName').textContent=file.name;$('fileHint').textContent='Değiştirmek için başka bir dosya seç';$('giveError').textContent='';$('find').disabled=true;
+  // Söz hâlâ arşivden gelen eski şarkınınkiyse silinir, elle yazılmışsa durur.
+  if($('lyrics').value===found)$('lyrics').value='';
+  $('news').textContent='Dosya okunuyor';
+  sent=sent.catch(()=>{}).then(()=>file===chosen?call('/upload?name='+encodeURIComponent(chosen.name),chosen,true):null);
+  sent.then(about=>{
+    if(!about||file!==chosen)return;
+    $('songTitle').value=about.title;$('singer').value=about.artist;$('find').disabled=false;
+    if($('lyrics').value.trim())$('news').textContent='';else if(about.title&&about.artist)find();else $('news').textContent='Söyleyenin adını yazarsan sözü arşivde ararım.';
+  },error=>{if(file===chosen){$('news').textContent='';$('giveError').textContent=error.message}});
+}
+async function find(){
+  const mine=file;
+  $('find').disabled=true;$('news').textContent='Söz arşivde aranıyor';
+  try{
+    const got=await call('/lyrics',{title:$('songTitle').value,artist:$('singer').value});
+    if(file!==mine)return;
+    if(got.lyrics){$('lyrics').value=found=got.lyrics;speak(got.language);$('news').textContent='Söz arşivde bulundu. Şarkıyla aynı mı, nakaratlar yerinde mi, bir göz at.'}
+    else $('news').textContent='Bu şarkının sözü arşivde yok. İnternette ya da videonun yorumlarında bulup yapıştır.';
+  }catch(error){if(file===mine)$('news').textContent=error.message}
+  if(file===mine)$('find').disabled=false;
+}
+$('find').onclick=find;
 $('file').onchange=e=>choose(e.target.files[0]);
 const drop=document.querySelector('.drop');
 addEventListener('dragover',e=>{e.preventDefault();if(view==='give')drop.classList.add('over')});
 addEventListener('dragleave',e=>{if(!e.relatedTarget)drop.classList.remove('over')});
 addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');if(view==='give')choose(e.dataTransfer.files[0])});
-for(const b of document.querySelectorAll('.tongue button'))b.onclick=()=>{tongue=b.dataset.code;for(const o of document.querySelectorAll('.tongue button'))o.setAttribute('aria-pressed',o===b)};
+function speak(code){tongue=code;for(const o of document.querySelectorAll('.tongue button'))o.setAttribute('aria-pressed',o.dataset.code===code)}
+for(const b of document.querySelectorAll('.tongue button'))b.onclick=()=>speak(b.dataset.code);
 document.querySelector('.give').onsubmit=async e=>{
   e.preventDefault();
   $('giveError').textContent='';
   if(!file)return $('giveError').textContent='Önce ses dosyasını seç.';
-  if(!$('lyrics').value.trim())return $('giveError').textContent='Sözleri yapıştır.';
+  if(!$('lyrics').value.trim())return $('giveError').textContent='Söz kutusu boş.';
   $('go').disabled=true;
   try{
     wake();
-    await call('/upload?name='+encodeURIComponent(file.name),file,true);
-    await call('/songs',{lyrics:$('lyrics').value,language:tongue});
+    if(!await sent)throw new Error('Ses dosyası okunamadı, yeniden seç.');
+    await call('/songs',{lyrics:$('lyrics').value,language:tongue,title:$('songTitle').value,artist:$('singer').value});
     await follow();
   }catch(error){show('give');$('giveError').textContent=error.message}
   $('go').disabled=false;
