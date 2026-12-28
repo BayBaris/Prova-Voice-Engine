@@ -44,7 +44,7 @@ namespace ProvaVoice.Making
             string List<T>(IEnumerable<T> items, Func<T, string> write) => "[" + string.Join(", ", items.Select(write)) + "]";
             return $"{{\"format\": \"song-map\", \"version\": 1, \"id\": {Quote(id)}, \"title\": {Quote(title)}, \"artist\": {Quote(artist)}, \"language\": {Quote(Language)}, "
                 + $"\"duration\": {Number(Duration)}, \"beats\": {List(Beats, Number)}, \"beatParts\": {BeatParts}, \"lines\": "
-                + List(Lines, line => $"{{{Span(line.Start, line.End)}, \"words\": "
+                + List(Lines, line => $"{{{Span(line.Start, line.End)}, {(line.Doubtful ? "\"doubtful\": true, " : "")}\"words\": "
                     + List(line.Words, word => $"{{\"text\": {Quote(word.Text)}, {Span(word.Start, word.End)}, \"trust\": {Number(word.Trust)}, \"syllables\": "
                         + List(word.Syllables, part => $"{{\"text\": {Quote(part.Text)}, {Span(part.Start, part.End)}}}") + "}") + "}") + "}";
         }

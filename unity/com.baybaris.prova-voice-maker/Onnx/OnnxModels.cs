@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Microsoft.ML.OnnxRuntime;
-using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace ProvaVoice.Making
 {
@@ -23,9 +22,17 @@ namespace ProvaVoice.Making
         public float[][] Run(string model, params (string Name, float[] Values, int[] Shape)[] inputs)
         {
             if (!open.TryGetValue(model, out var session)) open[model] = session = Open(model);
-            var values = inputs.Select(input => NamedOnnxValue.CreateFromTensor(input.Name, new DenseTensor<float>(input.Values, input.Shape))).ToList();
-            using var output = session.Run(values);
-            return output.Select(each => each.AsTensor<float>().ToArray()).ToArray();
+            var values = inputs.Select(input => OrtValue.CreateTensorValueFromMemory(input.Values, Array.ConvertAll(input.Shape, side => (long)side))).ToList();
+            try
+            {
+                using var wish = new RunOptions();
+                using var output = session.Run(wish, inputs.Select(input => input.Name).ToList(), values, session.OutputNames);
+                return output.Select(each => each.GetTensorDataAsSpan<float>().ToArray()).ToArray();
+            }
+            finally
+            {
+                foreach (var value in values) value.Dispose();
+            }
         }
 
         InferenceSession Open(string model)

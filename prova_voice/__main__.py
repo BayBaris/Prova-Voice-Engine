@@ -24,6 +24,9 @@ def read_command():
     screen.add_argument("--songs", type=Path, default=Path("songs"), help="şarkı klasörlerinin durduğu yer (varsayılan: songs)")
     screen.add_argument("--port", type=int, default=0, help="varsayılan: boş olan bir kapı")
     screen.add_argument("--quiet", action="store_true", help="tarayıcıyı kendiliğinden açma")
+    models = commands.add_parser("models", help="Unity'nin içinde çalışan motorun modellerini ve kitaplıklarını hazırlar")
+    models.add_argument("--to", type=Path, default=Path("unity/Demo/Assets/StreamingAssets/ProvaVoice"), help="modellerin yazılacağı klasör (varsayılan: deneme projesi)")
+    models.add_argument("--libraries", type=Path, default=Path("unity/com.baybaris.prova-voice-maker/Plugins/x86_64"), help="kitaplıkların yazılacağı klasör (varsayılan: paketin içi)")
     return parser.parse_args()
 
 
@@ -35,6 +38,10 @@ def main():
         if options.command == "screen":
             from .screen import open_screen
             return open_screen(options.songs, options.port, not options.quiet)
+        if options.command == "models":
+            from .export import export_models, fetch_libraries
+            fetch_libraries(options.libraries)
+            return export_models(options.to)
         if options.command == "add":
             stems = {name: path for name, path in (("vocals", options.vocals), ("drums", options.drums)) if path}
             folder = add_song(options.audio, options.lyrics, options.to, options.title, options.artist, options.language, stems)

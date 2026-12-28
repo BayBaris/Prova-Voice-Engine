@@ -1,3 +1,7 @@
 __pycache__/
 .venv/
 songs/
+/unity/com.baybaris.prova-voice-maker/Plugins/x86_64/
+/unity/com.baybaris.prova-voice-maker/Plugins/x86_64.meta
+/unity/Demo/Assets/StreamingAssets/
+/unity/Demo/Assets/StreamingAssets.meta

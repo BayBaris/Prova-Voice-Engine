@@ -17,6 +17,14 @@ File.WriteAllText(path, song.ToJson(id, title, artist));
 
 ## Modeller
 
-`OnnxModels` klasörde dört dosya arar: `vocals.onnx`, `drums.onnx`, `tr.onnx`, `en.onnx`. Ekran kartı DirectML ile kullanılır, bu yüzden markası fark etmez; kart yoksa işlemci çalışır, birkaç dakika sürer. Yanında ONNX Runtime 1.24 DirectML dosyaları bulunmalıdır. Modeller ve bu dosyalar büyük olduğu için depoda durmaz.
+Modeller (`vocals.onnx`, `drums.onnx`, `tr.onnx`, `en.onnx`) ile Windows kitaplıkları (`onnxruntime.dll`, `DirectML.dll`) büyük olduğu için depoda durmaz. Motorun klasöründe bir kez hazırlanır:
+
+```powershell
+uv run --extra models prova-voice models
+```
+
+Komut modelleri deneme projesinin `StreamingAssets/ProvaVoice` klasörüne, kitaplıkları bu paketin `Plugins/x86_64` klasörüne yazar. Başka projede `--to` ile yer verilir.
+
+Ekran kartı DirectML ile kullanılır, bu yüzden markası fark etmez. Kart yoksa işlemci çalışır, birkaç dakika sürer. Yalnız 64 bit Windows desteklenir.
 
 Ses ayırma modelinin (Demucs) ağırlık lisansı belirtilmemiştir; oyunla dağıtmadan önce netleştirilmelidir. Türkçe harf modeli (`mpoyraz/wav2vec2-xls-r-300m-cv7-turkish`) CC BY 4.0'dır, adı anılır.
