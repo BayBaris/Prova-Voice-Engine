@@ -73,5 +73,5 @@ def drum_moments(sound):
         rise = {name: max(0, level[name][here] - level[name][before]) / top[name] for name in level}
         kind = "middle" if rise["middle"] > 0.35 else "low" if rise["low"] > 0.3 else "high"
         power = float(max(rise["low"], rise["middle"], 0.35 * rise["high"]))
-        found.append({"start": float(at), "end": float(at) + 0.1, "pitch": HITS[kind], "power": min(1.0, power), "trust": float(np.clip(0.3 + strength, 0, 1)), "source": "drums", "melody": kind != "high" and power > 0.3})
+        found.append({"start": float(at), "end": float(at) + 0.1, "pitch": HITS[kind], "power": min(1.0, power), "attack": float(strength), "trust": float(np.clip(0.3 + strength, 0, 1)), "source": "drums", "melody": kind != "high" and power > 0.3})
     return found

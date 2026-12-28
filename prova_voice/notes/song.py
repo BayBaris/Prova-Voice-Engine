@@ -2,8 +2,10 @@ import librosa
 import numpy as np
 import soundfile
 
+from ..review import read_checks
 from ..song_map import FORMAT, VERSION, find_faults, write_map
 from . import chart, grid, hearing, lead, moments
+from .review import correct, cut_phrases, doubtful_phrases, match_phrases
 
 # Dosyanın adı ve haritadaki kaynağın adı.
 STEMS = {"drums": "drums", "bass": "bass", "vocals": "vocals", "rest": "other"}
@@ -14,10 +16,19 @@ def map_notes(folder, about):
     song = find_song({source: load(folder / f"work/{file}.wav") for file, source in STEMS.items()}, folder.name, about["title"], about["artist"])
     if not song["notes"]:
         raise ValueError(f"{folder.name}: basılacak nota duyulmuyor")
+    write_map(folder / "work/placed.json", song)
+    checks = read_checks(folder)
+    seen, doubts, phrases = match_phrases(song, checks), doubtful_phrases(song), cut_phrases(song)
+    song, _, lost = correct(song, checks)
+    for check in lost:
+        print(f"checks.json: {check['start']:.2f} sn'deki düzeltme uygulanamadı")
     write_map(folder / "map.json", song)
     front = sum(note["lead"] and note["melody"] for note in song["notes"])
     presses = ", ".join(f"{one['level']} {len(one['presses'])}" for one in song["charts"])
     print(f"{folder.name}: {len(song['notes'])} nota, {front} tanesi önde, {len(song['sections'])} bölüm; basışlar: {presses}")
+    for index in doubts:
+        if index not in seen:
+            print(f"  dinlenmeli: {phrases[index]['start']:.2f} sn ile {phrases[index]['end']:.2f} sn arası")
     return song, find_faults(song)
 
 
@@ -53,7 +64,8 @@ def find_song(stems, name="", title="", artist=""):
     else:
         size, bars, sections, edges = 0, [], [{"start": 0.0, "kind": "A"}], [*np.arange(0, length - 1, 2.0), length]
     leads = lead.find_leads(stems, found, edges)
-    notes = [to_note(moment, leads) for moment in sorted((m for group in found.values() for m in group), key=lambda m: m["start"])]
+    ordered = sorted((moment for group in found.values() for moment in group), key=lambda moment: moment["start"])
+    notes, attacks = [to_note(moment, leads) for moment in ordered], [moment["attack"] for moment in ordered]
     set_heights(notes)
     beats = [round(at, 3) for at in beats]
     return {
@@ -63,7 +75,7 @@ def find_song(stems, name="", title="", artist=""):
         "sections": [{"start": round(one["start"], 3), "end": round(after, 3), "kind": one["kind"]} for one, after in zip(sections, [two["start"] for two in sections[1:]] + [length])],
         "leads": [{"start": round(one["start"], 3), "end": round(one["end"], 3), "source": one["source"]} for one in leads],
         "lines": [], "notes": notes,
-        "charts": [chart.make_chart(notes, beats, level) for level in chart.LEVELS],
+        "charts": [chart.make_chart(notes, beats, level, attacks) for level in chart.LEVELS],
     }
 
 

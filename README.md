@@ -22,7 +22,7 @@ Bir ses dosyası yeter; sözü araç bulur, bulamazsa sen verirsin. Ekranla ekle
 uv run prova-voice screen
 ```
 
-Tarayıcıda yalnız bu bilgisayardan açılan bir sayfa gelir: ses dosyası seçilir, sözü [LRCLIB](https://lrclib.net/) arşivinde adıyla aranır ya da yapıştırılır, araç satırları sese yerleştirir. Arşive yalnız şarkının ve söyleyenin adı gider; arşivin zamanları kullanılmaz, çünkü hece oyununa yetecek kadar tutmuyor. Sonra yalnız emin olmadığı satırları çalıp sorar. "Bütün satırlar" sayfasında her satır dinlenir, erkene ya da geçe alınır. Satırın içinde tek bir kelime kaymışsa ses çizimindeki çizgisinden, bitişi yanlışsa boyalı yerin sağ kenarından tutulup taşınır; bambaşka yere düşmüş satır, duyulduğu an basılarak yeniden aratılır. "Yavaş" açılınca şarkı, perdesi değişmeden, sözlere bir saniye kala 0,6 hıza iner; sözsüz yerler normal akar. Ses yüksekliği şarkı başlamadan da ayarlanır ve hatırlanır; ilk açılışta düşüktür. Sonuç `.lrc` olarak kaydedilir, oyuna gidecek harita ve ses de `songs/` altındaki şarkı klasöründe durur.
+Tarayıcıda yalnız bu bilgisayardan açılan bir sayfa gelir: ses dosyası seçilir, sözü [LRCLIB](https://lrclib.net/) arşivinde adıyla aranır ya da yapıştırılır, araç satırları sese yerleştirir. Arşive yalnız şarkının ve söyleyenin adı gider; arşivin zamanları kullanılmaz, çünkü hece oyununa yetecek kadar tutmuyor. Sonra yalnız emin olmadığı satırları çalıp sorar. "Bütün satırlar" sayfasında her satır dinlenir, erkene ya da geçe alınır. Satırın içinde tek bir kelime kaymışsa ses çizimindeki çizgisinden, bitişi yanlışsa boyalı yerin sağ kenarından tutulup taşınır; bambaşka yere düşmüş satır, duyulduğu an basılarak yeniden aratılır. "Yavaş" açılınca şarkı, perdesi değişmeden, sözlere bir saniye kala 0,6 hıza iner; sözsüz yerler normal akar. Ses yüksekliği şarkı başlamadan da ayarlanır ve hatırlanır; ilk açılışta düşüktür. Sonuç `.lrc` olarak kaydedilir, oyuna gidecek harita ve ses de `songs/` altındaki şarkı klasöründe durur. Söz kutusu boş bırakılırsa şarkı [notalarla](#sözsüz-şarkı) hazırlanır.
 
 Araç her kaymayı fark edemez: denenen yedi şarkıda, sözleri düz metin verilince kaymış 39 satırın 26'sını sordu. Baştan sona bir kere dinlemek iyi olur.
 
@@ -60,7 +60,9 @@ Sözü olmayan ya da sözüne basılmayacak şarkıda harita notalardan çıkar:
 uv run prova-voice add "sarki.mp3" --wordless --to songs/sarki
 ```
 
-Araç o an önde olan çalgının melodisini izler, üç zorluk için basılacak yerleri ve tuşları da seçer. Ekran sözsüz şarkıyı henüz göstermez. Sözü olan şarkı için bu yolu seçme: heceler daha yerinde oturur, notalar yumuşak giren seslerde kayabilir.
+Araç o an önde olan çalgının melodisini izler, üç zorluk için basılacak yerleri ve tuşları da seçer. Sözü olan şarkı için bu yolu seçme: heceler daha yerinde oturur, notalar yumuşak giren seslerde kayabilir.
+
+Ekranda söz kutusunu boş bırakmak aynı işi yapar. Ekran, notaların başını net duyamadığı dört ölçülük yerleri (en çok sekiz) çalıp tıkların melodiyle birlikte olup olmadığını sorar. "Nota kâğıdı" sayfasında bütün şarkı satır satır görünür: satır dinlenir, 0,03 saniyelik adımlarla erkene ya da geçe alınır ya da susturulur; tek bir basış harfine tıklanarak kaldırılır ve geri konur. Düzeltme notaya yapıldığı için üç zorlukta birden geçerlidir. Seçilen notanın vuruşu duyulmuyorsa araç onun yerine yakındaki net bir sesi koyar; bu ses davul ya da bas da olabilir. Araç her kaymayı fark edemez: denenen beş şarkıda kaymış 20 yerin 13'ünü sordu, bu yüzden şarkıyı bir kere baştan sona dinle.
 
 ## Nasıl çalışır
 
@@ -93,7 +95,7 @@ Sözsüz şarkıda:
 | `lyrics.lrc` | Satır başlarının zamanını taşıyan sözler |
 | `lyrics.txt` | Söz düz metin verildiyse aslı; `lyrics.lrc` silinirse zamanlar yeniden bulunur |
 | `source.*` | Verilen ses dosyası |
-| `checks.json` | Ekranda bakılan satırlar, satır ve kelime kaydırmaları, elle verilen bitişler |
+| `checks.json` | Ekranda bakılan yerler. Sözlü şarkıda satır ve kelime kaydırmaları ile elle verilen bitişler, sözsüz şarkıda dört ölçülük yerlerin kaydırması ve kaldırılan basışlar |
 | `fixes.json` | İsteğe bağlı, elle verilen anlar |
 | `patterns.json` | İsteğe bağlı, elle verilen vuruş kalıpları |
 | `work/` | Ayrılmış sesler ve sözlü şarkıda harf olasılıkları; silinirse `map` yeniden üretir |
@@ -162,7 +164,7 @@ Sözsüz şarkıda `lines` ve `language` boştur, haritaya şunlar eklenir:
 | `power`, `trust` | Notanın gücü ve başının ne kadar net duyulduğu |
 | `lead`, `melody` | O an önde olan sesten mi, melodi mi eşlik mi |
 | `long` | 0,8 saniye ve üstü |
-| `charts` | Her zorlukta basılacak notalar ve tuşun soldan sırası. `end`, `start` değerinden büyükse basılı tutulur |
+| `charts` | Her zorlukta basılacak notalar ve tuşun soldan sırası. `end`, `start` değerinden büyükse basılı tutulur. Ekranda kaldırılan basış burada yoktur, notası `notes` içinde kalır |
 
 `notes` şarkıyı anlatır, `charts` hazır bir öneridir: kendi zorluğunu kuran oyun onu okumaz. Ölçüleri `prova_voice/notes/chart.py` içindeki `LEVELS` tablosundadır.
 

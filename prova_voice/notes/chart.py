@@ -6,6 +6,10 @@ import numpy as np
 LONG = 0.8
 RELEASE = 0.12
 SAME_KEY = 0.2
+CLEAR = 0.25
+LOUD = 0.3
+AT_ONCE = 0.02
+REACH = 0.3
 
 
 @dataclass(frozen=True)
@@ -36,14 +40,15 @@ def beat_place(at, beats):
     return 1.0 if near(0) or near(1) else 0.5 if near(0.5) else 0.0
 
 
-def make_chart(notes, beats, level):
-    """Basılacak yerler: hangi nota, hangi tuş, basılı tutma varsa ne zamana kadar."""
+def make_chart(notes, beats, level, attacks):
+    """Basılacak yerler: hangi nota, hangi tuş, basılı tutma varsa ne zamana kadar; attacks, her notanın başındaki vuruşun belirginliğidir."""
     pace = float(np.median(np.diff(beats))) if len(beats) > 1 else 0.5
     gap = max(level.gap, level.beats * pace)
     weigh = lambda note: note["power"] + 0.8 * beat_place(note["start"], beats) + 0.4 * min(1.5, note["end"] - note["start"]) + 0.8 * note["trust"]
     front = [i for i, note in enumerate(notes) if note["lead"] and note["melody"] and note["trust"] >= level.least]
     picked = pick(front, notes, gap, weigh)
     picked = fill_gaps(picked, notes, gap, weigh, level.fill * pace)
+    picked = swap_unheard(picked, notes, gap, weigh, attacks)
     lanes = lay_out([notes[i] for i in picked], len(level.keys))
     presses = []
     for order, (i, lane) in enumerate(zip(picked, lanes)):
@@ -87,9 +92,26 @@ def fill_gaps(picked, notes, gap, weigh, silence):
             start = max(start, min(notes[a]["end"], stop))
         if stop - start < silence:
             continue
-        spare = [i for i, note in enumerate(notes) if start + gap <= note["start"] <= stop - gap and note["melody"] and note["power"] > 0.3 and note["trust"] > 0.4]
+        spare = [i for i, note in enumerate(notes) if start + gap <= note["start"] <= stop - gap and note["melody"] and note["power"] > LOUD and note["trust"] > 0.4]
         extra += pick(spare, notes, max(gap, silence / 8), weigh)
     return sorted({*picked, *extra}, key=lambda i: notes[i]["start"])
+
+
+def swap_unheard(picked, notes, gap, weigh, attacks):
+    """Vuruşu duyulmayan basışın yerine yakındaki net vuruşu koyar; başka bir kaynak tam o anda vuruyorsa ya da araya sığan net vuruş yoksa basış kalır."""
+    starts = np.array([note["start"] for note in notes])
+    clear = np.array([attack >= CLEAR and note["power"] > LOUD for note, attack in zip(notes, attacks)], bool)
+    tuneful = np.array([note["melody"] for note in notes], bool)
+    kept = list(picked)
+    for k, i in enumerate(kept):
+        if attacks[i] >= CLEAR or (clear & (np.abs(starts - starts[i]) <= AT_ONCE)).any():
+            continue
+        first = max(starts[i] - REACH, starts[kept[k - 1]] + gap if k else 0)
+        last = min(starts[i] + REACH, starts[kept[k + 1]] - gap if k + 1 < len(kept) else np.inf)
+        spare = np.flatnonzero(clear & tuneful & (starts >= first) & (starts <= last))
+        if len(spare):
+            kept[k] = int(max(spare, key=lambda j: weigh(notes[j]) + 0.5 * notes[j]["lead"] - 2 * abs(starts[j] - starts[i])))
+    return kept
 
 
 def lay_out(notes, keys):

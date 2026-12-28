@@ -15,6 +15,7 @@ from .ends import LEAST
 from .languages import LANGUAGES, language_of
 from .lyrics import read_lyrics, restamp
 from .mapper import map_song
+from .notes import review as notes
 from .review import apply_checks, doubtful_lines, follow_checks, match_checks, read_checks, vocal_shape, write_checks
 from .song_folder import SOUNDS, add_song, plain_name, prepare
 from .song_map import write_map
@@ -51,8 +52,7 @@ class Desk:
         for path in sorted(self.songs.glob("*/song.json")):
             if re.fullmatch(r"[a-z0-9-]+", path.parent.name) and (path.parent / "map.json").exists() and (path.parent / "audio.ogg").exists():
                 about = json.loads(path.read_text(encoding="utf-8"))
-                if not about.get("wordless"):
-                    found.append({"name": path.parent.name, "title": about["title"], "artist": about["artist"]})
+                found.append({"name": path.parent.name, "title": about["title"], "artist": about["artist"]})
         return found
 
     def keep_upload(self, name, stream, length):
@@ -91,9 +91,9 @@ class Desk:
         return {"lyrics": lyrics, "language": lyrics and language_of(lyrics)}
 
     def start(self, lyrics, language, title, artist):
-        """Yüklenen şarkıyı ve sözleri işlemeye başlar."""
+        """Yüklenen şarkıyı işlemeye başlar; söz boşsa şarkı notalarla hazırlanır."""
         audio = self.sound()
-        if language not in LANGUAGES:
+        if lyrics.strip() and language not in LANGUAGES:
             raise ValueError("Bu dil yok.")
         with self.lock:
             if self.work["running"]:
@@ -106,11 +106,13 @@ class Desk:
         folder = None
         try:
             with tempfile.TemporaryDirectory() as place:
-                text = Path(place) / "sozler.txt"
-                text.write_text(lyrics, encoding="utf-8")
+                text = None
+                if lyrics.strip():
+                    text = Path(place) / "sozler.txt"
+                    text.write_text(lyrics, encoding="utf-8")
                 folder = add_song(audio, text, self.free_folder(audio, title), title or None, artist or None, language)
             prepare(folder, tell)
-            tell("heceler yerleştiriliyor")
+            tell("heceler yerleştiriliyor" if text else "notalar çıkarılıyor")
             map_song(folder)
             self.work.update(running=False, name=folder.name)
         except Exception as error:
@@ -125,6 +127,11 @@ class Desk:
     def show(self, name):
         folder = self.folder(name)
         song = read_map(folder)
+        if is_wordless(folder):
+            placed, checks = read_placed(folder), read_checks(folder)
+            seen = notes.match_phrases(placed, checks)
+            doubts = [index for index in notes.doubtful_phrases(placed) if index not in seen]
+            return {"song": song, "rows": notes.correct(placed, checks)[1], "doubts": doubts, "folder": str(folder)}
         voice, shape = self.hear(folder)
         seen = match_checks(read_placed(folder), read_checks(folder))
         doubts = [index for index in doubtful_lines(song, voice) if index not in seen]
@@ -172,6 +179,34 @@ class Desk:
             write_map(folder / "map.json", song)
             return {"song": song}
 
+    def check_notes(self, name, index, by=0.0, note=None, silent=None):
+        """Parçayı bakılmış sayar; istenirse notalarını kaydırır, bütün basışlarını susturur ya da geri koyar, tek basışı kaldırır ya da geri koyar."""
+        if not abs(by) <= 1:
+            raise ValueError("Kaydırma en çok 1 saniye olabilir.")
+        with self.lock:
+            folder = self.folder(name)
+            if not is_wordless(folder):
+                raise ValueError("Bu şarkı notalarla değil, sözlerle hazırlandı.")
+            placed, checks = read_placed(folder), read_checks(folder)
+            phrase = pick(notes.cut_phrases(placed), index)
+            lost = len(notes.correct(placed, checks)[2])
+            check = notes.match_phrases(placed, checks).get(index)
+            if not check:
+                check = {"start": phrase["start"], "by": 0.0}
+                checks.append(check)
+            check["by"] = round(check["by"] + by, 3)
+            if note is not None:
+                notes.toggle_press(placed, index, check, note)
+            if silent is not None:
+                check.pop("gone", None)
+                check["silent"] = bool(silent)
+            song, rows, left = notes.correct(placed, checks)
+            if len(left) > lost:
+                raise ValueError("Basışlar daha fazla kaymıyor, komşu basışa giriyor." if by else "Geri konamıyor, komşu basış oraya kaymış.")
+            write_checks(folder, checks)
+            write_map(folder / "map.json", song)
+            return {"song": song, "rows": rows}
+
     def place(self, name, index, at):
         """Satırı, elle gösterilen anın çevresinde yeniden aratır."""
         with self.lock:
@@ -204,6 +239,10 @@ class Desk:
         return song["title"], restamp(folder / "lyrics.lrc", [line["start"] for line in song["lines"]], LANGUAGES[song["language"]])
 
 
+def is_wordless(folder):
+    return bool(json.loads((folder / "song.json").read_text(encoding="utf-8")).get("wordless"))
+
+
 def read_map(folder):
     return json.loads((folder / "map.json").read_text(encoding="utf-8"))
 
@@ -212,7 +251,11 @@ def read_placed(folder):
     """Elle verilen kaydırmalar işlenmeden önceki harita; kaydırmalar her seferinde bunun üstüne uygulanır."""
     path = folder / "work/placed.json"
     if not path.exists():
-        map_song(folder)
+        if is_wordless(folder) and not read_checks(folder):
+            path.parent.mkdir(exist_ok=True)
+            write_map(path, read_map(folder))
+        else:
+            map_song(folder)
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -289,6 +332,8 @@ def make_handler(desk):
                 return self.send(200, {})
             if len(parts) == 3 and parts[0] == "songs" and parts[2] == "check":
                 return self.send(200, desk.check(parts[1], data.get("line"), float(data.get("by", 0)), data.get("word"), None if data.get("long") is None else float(data["long"])))
+            if len(parts) == 3 and parts[0] == "songs" and parts[2] == "notes":
+                return self.send(200, desk.check_notes(parts[1], data.get("phrase"), float(data.get("by", 0)), data.get("note"), data.get("silent")))
             if len(parts) == 3 and parts[0] == "songs" and parts[2] == "place":
                 return self.send(200, desk.place(parts[1], data.get("line"), float(data["at"])))
             raise LookupError(url.path)

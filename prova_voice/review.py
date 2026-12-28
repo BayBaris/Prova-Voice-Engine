@@ -28,7 +28,11 @@ def write_checks(folder, checks):
 
 def match_checks(song, checks):
     """Kayıtları, motorun yerleştirdiği haritada başlangıcı en yakın olan satırlarla eşler."""
-    starts = [line["start"] for line in song["lines"]]
+    return match_starts([line["start"] for line in song["lines"]], checks)
+
+
+def match_starts(starts, checks):
+    """Her başlangıca en yakın kaydı verir; hiçbirine yakın olmayan kayıt dışarıda kalır."""
     found = {}
     for check in checks:
         away = [abs(start - check["start"]) for start in starts]
