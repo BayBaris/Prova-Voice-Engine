@@ -1,0 +1,11 @@
+{
+    "name": "com.baybaris.prova-voice-maker",
+    "version": "0.1.0",
+    "displayName": "Prova Voice Maker",
+    "description": "Prova Voice Engine'in oyunun içinde çalışan hâli: oyuncunun verdiği şarkıyı ve sözleri hece hece haritaya çevirir.",
+    "unity": "6000.0",
+    "author": {
+        "name": "BayBaris"
+    },
+    "license": "MIT"
+}
