@@ -51,7 +51,8 @@ class Desk:
         for path in sorted(self.songs.glob("*/song.json")):
             if re.fullmatch(r"[a-z0-9-]+", path.parent.name) and (path.parent / "map.json").exists() and (path.parent / "audio.ogg").exists():
                 about = json.loads(path.read_text(encoding="utf-8"))
-                found.append({"name": path.parent.name, "title": about["title"], "artist": about["artist"]})
+                if not about.get("wordless"):
+                    found.append({"name": path.parent.name, "title": about["title"], "artist": about["artist"]})
         return found
 
     def keep_upload(self, name, stream, length):

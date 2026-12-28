@@ -11,7 +11,7 @@ from .sound import length_of, read_tags
 
 
 def read_command():
-    parser = argparse.ArgumentParser(prog="prova-voice", description="Şarkıyı ve sözlerini hece hece zaman haritasına çevirir.")
+    parser = argparse.ArgumentParser(prog="prova-voice", description="Şarkıyı ve sözlerini zaman haritasına çevirir: sözlüde hece hece, sözsüzde nota nota.")
     commands = parser.add_subparsers(dest="command", required=True)
     add = commands.add_parser("add", help="yeni şarkı ekler ve haritasını çıkarır")
     add.add_argument("audio", type=Path, help="şarkının ses dosyası")
@@ -20,6 +20,7 @@ def read_command():
     add.add_argument("--title", help="şarkının adı (varsayılan: dosyadaki etiket)")
     add.add_argument("--artist", help="sanatçı (varsayılan: dosyadaki etiket)")
     add.add_argument("--language", choices=LANGUAGES, help="varsayılan: sözün harflerinden anlaşılır")
+    add.add_argument("--wordless", action="store_true", help="şarkının sözü yok ya da sözüne basılmayacak: harita notalardan çıkar")
     add.add_argument("--vocals", type=Path, help="elde ayrı vokal kaydı varsa")
     add.add_argument("--drums", type=Path, help="elde ayrı davul kaydı varsa")
     again = commands.add_parser("map", help="var olan şarkı klasörünün haritasını yeniden çıkarır")
@@ -44,7 +45,7 @@ def fetch_lyrics(options, target):
         raise ValueError("söz arşivde aranamadı: söyleyenin adı bilinmiyor, --artist ile ver")
     lyrics = find_lyrics(options.title, options.artist, length_of(options.audio))
     if not lyrics:
-        raise ValueError(f"söz arşivde yok: {options.artist}, {options.title}. Sözü bir .txt dosyasına yazıp komuta ekle")
+        raise ValueError(f"söz arşivde yok: {options.artist}, {options.title}. Sözü bir .txt dosyasına yazıp komuta ekle ya da söz yerine notalara basılsın diye --wordless ver")
     target.write_text(lyrics, encoding="utf-8")
     print(f"söz arşivden alındı: {len(lyrics.splitlines())} satır, {options.artist}, {options.title}")
     return target
@@ -64,9 +65,11 @@ def main():
             return export_models(options.to)
         if options.command == "add":
             stems = {name: path for name, path in (("vocals", options.vocals), ("drums", options.drums)) if path}
+            if options.wordless and options.lyrics:
+                raise ValueError("--wordless söz dosyasıyla birlikte verilmez")
             with tempfile.TemporaryDirectory() as place:
-                lyrics = options.lyrics or fetch_lyrics(options, Path(place) / "lyrics.txt")
-                language = options.language or language_of("\n".join(read_rows(lyrics)))
+                lyrics = None if options.wordless else options.lyrics or fetch_lyrics(options, Path(place) / "lyrics.txt")
+                language = options.language or lyrics and language_of("\n".join(read_rows(lyrics)))
                 folder = add_song(options.audio, lyrics, options.to, options.title, options.artist, language, stems)
         else:
             folder = options.folder

@@ -15,8 +15,11 @@ from .voice import RATE, listen
 
 
 def map_song(folder):
-    """Şarkı klasöründeki ayrılmış sesten ve sözlerden map.json yazar; haritayı, kusurlarını ve dışarıda kalan sözleri verir."""
+    """Şarkı klasöründeki ayrılmış sesten ve varsa sözlerden map.json yazar; haritayı, kusurlarını ve dışarıda kalan sözleri verir."""
     about = json.loads((folder / "song.json").read_text(encoding="utf-8"))
+    if about.get("wordless"):
+        from .notes import map_notes
+        return *map_notes(folder, about), []
     if about["language"] not in LANGUAGES:
         raise ValueError(f"song.json: '{about['language']}' dili yok, olanlar: {', '.join(LANGUAGES)}")
     language = LANGUAGES[about["language"]]

@@ -12,16 +12,19 @@ from .placing import find_marks
 from .sound import RATE, read_sound, read_tags, write_game_sound
 from .voice import listen
 
+STEMS = ("vocals", "drums")
+WORDLESS_STEMS = (*STEMS, "bass", "rest")
 SOUNDS = (".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus", ".wma")
 
 
-def add_song(audio, lyrics, folder=None, title=None, artist=None, language="en", stems=None):
-    """Ses ve sözlerden şarkı klasörü kurar; klasörü verir."""
+def add_song(audio, lyrics=None, folder=None, title=None, artist=None, language="en", stems=None):
+    """Ses ve sözlerden şarkı klasörü kurar; klasörü verir. Söz verilmezse şarkı sözsüzdür."""
     for path in (audio, lyrics, *(stems or {}).values()):
-        if not path.is_file():
+        if path and not path.is_file():
             raise FileNotFoundError(2, "", str(path))
-    stamped = has_stamps(lyrics)
-    (read_lyrics if stamped else read_plain)(lyrics, LANGUAGES[language])
+    stamped = bool(lyrics) and has_stamps(lyrics)
+    if lyrics:
+        (read_lyrics if stamped else read_plain)(lyrics, LANGUAGES[language])
     known_title, known_artist = read_tags(audio)
     title = title or known_title or audio.stem
     folder = folder or audio.parent / plain_name(title)
@@ -35,10 +38,11 @@ def add_song(audio, lyrics, folder=None, title=None, artist=None, language="en",
                 raise ValueError(f"{name} şarkıyla aynı uzunlukta değil: {sound.shape[1] / RATE:.2f} sn, şarkı {length / RATE:.2f} sn")
     (folder / "work").mkdir(parents=True, exist_ok=True)
     shutil.copyfile(audio, folder / f"source{audio.suffix.lower()}")
-    shutil.copyfile(lyrics, folder / ("lyrics.lrc" if stamped else "lyrics.txt"))
+    if lyrics:
+        shutil.copyfile(lyrics, folder / ("lyrics.lrc" if stamped else "lyrics.txt"))
     for name, sound in ready.items():
         soundfile.write(folder / f"work/{name}.wav", sound.T, RATE)
-    about = {"title": title, "artist": artist or known_artist or "", "language": language}
+    about = {"title": title, "artist": artist or known_artist or ""} | ({"language": language} if lyrics else {"wordless": True})
     (folder / "song.json").write_text(json.dumps(about, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return folder
 
@@ -49,15 +53,19 @@ def prepare(folder, tell=print):
     source = next(folder.glob("source.*"), None)
     if source and not (folder / "audio.ogg").exists():
         write_game_sound(source, folder / "audio.ogg")
-    if not all((work / f"{name}.wav").exists() for name in ("vocals", "drums")):
+    about = json.loads((folder / "song.json").read_text(encoding="utf-8"))
+    names = WORDLESS_STEMS if about.get("wordless") else STEMS
+    if not all((work / f"{name}.wav").exists() for name in names):
         if not source:
             raise ValueError(f"{folder.name}: ayrılacak ses yok, klasörde source.mp3 gibi bir dosya olmalı")
         from .separate import separate
-        tell("vokal ve davul ayrılıyor")
+        tell("çalgılar ayrılıyor" if about.get("wordless") else "vokal ve davul ayrılıyor")
         work.mkdir(exist_ok=True)
-        separate(source, work)
+        separate(source, work, names)
         (work / "letters.npy").unlink(missing_ok=True)
-    language = LANGUAGES[json.loads((folder / "song.json").read_text(encoding="utf-8"))["language"]]
+    if about.get("wordless"):
+        return
+    language = LANGUAGES[about["language"]]
     if not (work / "letters.npy").exists():
         from .letters import hear_letters
         tell("harfler dinleniyor")

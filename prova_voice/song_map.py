@@ -45,6 +45,20 @@ def find_faults(song):
             if any(part["end"] <= part["start"] for part in parts):
                 faults.append(f"{where}: süresi olmayan hece")
             last = word["start"]
+    return faults + find_note_faults(song.get("notes", []), song.get("charts", []))
+
+
+def find_note_faults(notes, charts):
+    """Sözsüz şarkıda sırası bozuk notaları ve notaya denk gelmeyen basışları listeler."""
+    faults = [f"{note['start']:.2f} sn: süresi olmayan nota" for note in notes if note["end"] <= note["start"]]
+    if any(b["start"] < a["start"] for a, b in zip(notes, notes[1:])):
+        faults.append("notalar sırasız")
+    for chart in charts:
+        presses = chart["presses"]
+        if any(b["start"] <= max(a["start"], a["end"]) for a, b in zip(presses, presses[1:])):
+            faults.append(f"{chart['level']}: üst üste binen basış")
+        if any(not 0 <= press["note"] < len(notes) or notes[press["note"]]["start"] != press["start"] for press in presses):
+            faults.append(f"{chart['level']}: notası olmayan basış")
     return faults
 
 

@@ -1,6 +1,6 @@
 # Prova Voice Engine
 
-Bir şarkıyı ve sözlerini, ritim oyunlarının okuyacağı bir zaman haritasına çevirir: hangi satır, kelime ve hece ne zaman başlıyor, vuruşlar nerede. Oyunun kuralını bilmez; hangi hecenin nota olacağına ve zorluğa haritayı okuyan oyun karar verir.
+Bir şarkıyı ve sözlerini, ritim oyunlarının okuyacağı bir zaman haritasına çevirir: hangi satır, kelime ve hece ne zaman başlıyor, vuruşlar nerede. Sözsüz şarkıda hecelerin yerini notalar alır. Oyunun kuralını bilmez; hangi hecenin nota olacağına ve zorluğa haritayı okuyan oyun karar verir.
 
 Çıktısı düz JSON ve Vorbis ses olduğu için Unity, Unreal, Godot ya da web fark etmez. İngilizce ve Türkçe sözlerle çalışır. Kalanlar [PLAN.md](PLAN.md) dosyasında.
 
@@ -52,6 +52,16 @@ uv run prova-voice map songs/sarki
 
 Harita bozuk bir yer taşıyorsa sonunda `kusur:` satırları çıkar. Şarkı sönerken duyulmayan ya da sıradaki satırla çakışan kelimeler haritaya girmez, araç bunları da listeler.
 
+### Sözsüz şarkı
+
+Sözü olmayan ya da sözüne basılmayacak şarkıda harita notalardan çıkar:
+
+```powershell
+uv run prova-voice add "sarki.mp3" --wordless --to songs/sarki
+```
+
+Araç o an önde olan çalgının melodisini izler, üç zorluk için basılacak yerleri ve tuşları da seçer. Ekran sözsüz şarkıyı henüz göstermez. Sözü olan şarkı için bu yolu seçme: heceler daha yerinde oturur, notalar yumuşak giren seslerde kayabilir.
+
 ## Nasıl çalışır
 
 Motorun yapısı [docs/engine-structure.html](docs/engine-structure.html), şarkının oyuna giriş yolu [docs/song-to-game.html](docs/song-to-game.html) dosyasında çizili.
@@ -65,20 +75,28 @@ Motorun yapısı [docs/engine-structure.html](docs/engine-structure.html), şark
 7. Kelimeler yazım kuralıyla hecelenir, heceler sesteki yükselişlere oturtulur. İngilizce kuralı sözlük kullanmaz, az rastlanan kelimede hece sayısı şaşabilir.
 8. Her kelimenin bitişi, son hecesinin sesi en gürültülü yerinin 12 dB altına indiği ana konur; ses sürüyorsa kelime sıradakine kadar uzar.
 
+Sözsüz şarkıda:
+
+1. Demucs davulu, bası ve vokali ayırır; geri kalan her şey tek ses sayılır. Vokal kanalı öne çıkmıyorsa orada bir çalgının kırıntısı vardır, geri kalana katılır.
+2. Her seste 71 perdenin gücü hazır ses kalıplarıyla ölçülür, yükselen perde yeni notadır. Notanın başı sesteki ani girişe oturur, vuruşa çekilmez.
+3. Aynı anda çalınanlar tek basış olur; üstte kalan belirgin ses melodi, altta kalan eşliktir.
+4. Vuruşlar girişlerden ve notalardan aranır, hızlanan şarkı izlenir. Ölçü başı akorun ve basın değiştiği vuruştur.
+5. Bölümler; akoru, tınısı, ses düzeyi ve çalma sıklığı benzeyen ölçülerden çıkar.
+
 ## Şarkı klasörü
 
 | Dosya | Ne |
 |---|---|
 | `map.json` | Harita, oyuna gider |
 | `audio.ogg` | Vorbis ses, oyuna gider |
-| `song.json` | `title`, `artist`, `language` (`en` ya da `tr`) |
+| `song.json` | `title`, `artist`, `language` (`en` ya da `tr`); sözsüz şarkıda dil yerine `wordless` |
 | `lyrics.lrc` | Satır başlarının zamanını taşıyan sözler |
 | `lyrics.txt` | Söz düz metin verildiyse aslı; `lyrics.lrc` silinirse zamanlar yeniden bulunur |
 | `source.*` | Verilen ses dosyası |
 | `checks.json` | Ekranda bakılan satırlar, satır ve kelime kaydırmaları, elle verilen bitişler |
 | `fixes.json` | İsteğe bağlı, elle verilen anlar |
 | `patterns.json` | İsteğe bağlı, elle verilen vuruş kalıpları |
-| `work/` | Ayrılmış sesler ve harf olasılıkları; silinirse `map` yeniden üretir |
+| `work/` | Ayrılmış sesler ve sözlü şarkıda harf olasılıkları; silinirse `map` yeniden üretir |
 
 `fixes.json` satırı saniyesiyle, kelimeyi yazısıyla bulur; birden çok hece için liste verilir:
 
@@ -118,6 +136,38 @@ Motorun yapısı [docs/engine-structure.html](docs/engine-structure.html), şark
 - İlk vuruş sıfırdan biraz küçük olabilir.
 - İç içe dizi yerine adlı alanlar kullanılır; Unity'nin `JsonUtility`'si doğrudan okuyabilsin diye.
 
+Sözsüz şarkıda `lines` ve `language` boştur, haritaya şunlar eklenir:
+
+```json
+{
+  "beatTrust": 0.96, "barSize": 4, "bars": [0.61, 2.37],
+  "sections": [{ "start": 0.0, "end": 16.17, "kind": "A" }],
+  "leads": [{ "start": 0.0, "end": 45.0, "source": "other" }],
+  "notes": [{
+    "start": 4.308, "end": 5.494, "pitch": 67, "height": 0.62, "power": 0.8, "trust": 0.93,
+    "source": "other", "lead": true, "melody": true, "long": true
+  }],
+  "charts": [{ "level": "medium", "keys": "DFJK", "presses": [{ "note": 9, "lane": 2, "start": 4.308, "end": 5.494 }] }]
+}
+```
+
+| Alan | Ne |
+|---|---|
+| `beatTrust` | Vuruşların düzeni, 0 ile 1 arası; tempo iki katı ya da yarısı bulunduysa bunu göstermez |
+| `barSize`, `bars` | Ölçüdeki vuruş sayısı ve ölçü başları; düzenli vuruş yoksa 0 ve boş |
+| `sections` | Bölümler; benzeyenler aynı harfi alır |
+| `leads` | Önde olan ses: `drums`, `bass`, `vocals` ya da geri kalan çalgılar için `other` |
+| `pitch` | MIDI perdesi. Davulda perde yoktur: 36 kalın, 50 orta, 64 ince ses |
+| `height` | Perdenin, o sesin şarkı boyunca gezdiği aralıktaki yeri, 0 ile 1 arası |
+| `power`, `trust` | Notanın gücü ve başının ne kadar net duyulduğu |
+| `lead`, `melody` | O an önde olan sesten mi, melodi mi eşlik mi |
+| `long` | 0,8 saniye ve üstü |
+| `charts` | Her zorlukta basılacak notalar ve tuşun soldan sırası. `end`, `start` değerinden büyükse basılı tutulur |
+
+`notes` şarkıyı anlatır, `charts` hazır bir öneridir: kendi zorluğunu kuran oyun onu okumaz. Ölçüleri `prova_voice/notes/chart.py` içindeki `LEVELS` tablosundadır.
+
+Notaları bilinen sekiz üretilmiş parçada melodinin %89'u bulundu, bulunanların %99'u doğruydu. Gerçek kayıtta sonuç daha düşüktür: denenen üç şarkıda davul ve basa düşen basışların neredeyse hepsi, sese düşenlerin dörtte üçü gerçek bir girişe denk geldi. En zayıf olduğu yerler yumuşak giren ya da hızlı ve bağlı çalınan yaylılar (yarısı denk geldi), bozuk sesli gitar ve yoğun elektronik müziktir.
+
 Alan eklemek sürümü değiştirmez; bir alanın adı ya da anlamı değişirse `version` artar.
 
 ### Oyuna giden ses
@@ -153,10 +203,20 @@ uv run python tests/test_rules.py
 ```
 
 ```powershell
+uv run python tests/test_notes.py
+```
+
+```powershell
 uv run python tests/compare_expected.py
 ```
 
-İkincisi `songs/` altındaki örnekleri yeniden işler, `expected.json` ile kelime, hece ve vuruş düzeyinde karşılaştırır. `songs/` telifli şarkı taşıdığı için depoya girmez.
+Sonuncusu `songs/` altındaki örnekleri yeniden işler, `expected.json` ile kelime, hece ve vuruş düzeyinde karşılaştırır. `songs/` telifli şarkı taşıdığı için depoya girmez.
+
+Nota bulmanın ne kadar tuttuğu, notaları bilinen üretilmiş parçalarla ölçülür; `--split` verilirse sesler gerçekten ayrılarak:
+
+```powershell
+uv run python tests/measure_notes.py --seeds 101
+```
 
 ## Katkı
 
