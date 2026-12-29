@@ -39,12 +39,7 @@ namespace ProvaVoice.Making
         }
 
         /// <summary>Verilen karelerin en yüksek yükselişi; kare sesin dışındaysa sayılmaz.</summary>
-        public double Top(int from, int to)
-        {
-            double top = 0;
-            for (var i = Math.Max(0, from); i < Math.Min(Cue.Length, to); i++) top = Math.Max(top, Cue[i]);
-            return top;
-        }
+        public double Top(int from, int to) => Math.Max(0, Numbers.Top(Cue, from, to));
 
         /// <summary>Verilen anın çevresindeki en belirgin yükseliş.</summary>
         public double Peak(double seconds, int reach)

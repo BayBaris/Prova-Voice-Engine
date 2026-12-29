@@ -24,7 +24,8 @@ namespace ProvaVoice.Demo
         public double Off;
         /// <summary>Tutulan sesin bırakıldığı an; hâlâ basılıysa boş.</summary>
         public double? LetGo;
-        public bool Held => Holds && Verdict is Verdict.Perfect or Verdict.Early or Verdict.Late;
+        public bool Hit => Verdict is Verdict.Perfect or Verdict.Early or Verdict.Late;
+        public bool Held => Holds && Hit;
 
         /// <summary>Verilen ana kadar kaç saniye basılı tutulduğu.</summary>
         public double Filled(double now) => Held ? Math.Max(0, Math.Min(LetGo ?? now, End) - Start) : 0;

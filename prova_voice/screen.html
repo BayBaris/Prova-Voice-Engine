@@ -379,12 +379,18 @@ let sent=Promise.resolve(),found='',seeking=false,making=false,sought='';
 const wanted=()=>$('songTitle').value.trim()+'\n'+$('singer').value.trim();
 // Aranabilecek söz aranmadan şarkı notalarla hazırlanmaz.
 const named=()=>!!($('songTitle').value.trim()&&$('singer').value.trim());
+function reason(worded){
+  if(worded)return 'Oyunda hecelere basılır.';
+  if(seeking)return 'Önce sözünü arıyorum, bulursam kutuya gelir.';
+  if(!file||sought===wanted())return 'Söz kutusu boş, oyunda melodinin notalarına basılır.';
+  return named()?'Sözü henüz aranmadı, önce arşive bakarım.':'Söyleyeni belli olmadığı için sözü aranmadı. Sözü yoksa notalarla hazırla.';
+}
 function byWords(){
   const worded=!!$('lyrics').value.trim();
   document.querySelector('.tongue').hidden=!worded;
   $('go').textContent=worded?'Sözleri eşitle':'Notalarla hazırla';
   $('go').disabled=making||seeking&&!worded;
-  $('why').textContent=worded?'Oyunda hecelere basılır.':seeking?'Önce sözünü arıyorum, bulursam kutuya gelir.':!file||sought===wanted()?'Söz kutusu boş, oyunda melodinin notalarına basılır.':named()?'Sözü henüz aranmadı, önce arşive bakarım.':'Söyleyeni belli olmadığı için sözü aranmadı. Sözü yoksa notalarla hazırla.';
+  $('why').textContent=reason(worded);
 }
 for(const box of ['lyrics','songTitle','singer'])$(box).oninput=byWords;
 function choose(chosen){
@@ -483,6 +489,8 @@ async function change(path,data){
   catch(error){fail(error.message);return false}
   finally{busy=false}
 }
+// Satırın ya da parçanın düzeltmesini kaydeder.
+const mend=(i,data)=>rows?change('notes',{phrase:i,...data}):change('check',{line:i,...data});
 
 // Yalnız emin olunmayan yerleri sorar.
 const around=line=>listen(line.start-1.5,line.end+.7);
@@ -504,21 +512,20 @@ function finished(){
   return [make('div','big lit',head),make('div','count',count),answers,path];
 }
 // Yanıtlanan yerin ardından sıradakini sorar.
-async function pass(path,data){if(await change(path,data)){doubts.shift();halt();drawAsk();if(doubts.length)playUnit(doubts[0])}}
+async function pass(i,data){if(await mend(i,data)){doubts.shift();halt();drawAsk();if(doubts.length)playUnit(doubts[0])}}
+async function nudge(i,by){if(await mend(i,{by})){drawAsk();playUnit(i)}}
 function askLine(index){
   const line=song.lines[index],big=make('div','big'+(line.words.map(w=>w.text).join(' ').length>30?' long':''));
   spell(big,line);
-  const nudge=async by=>{if(await change('check',{line:index,by})){drawAsk();playUnit(index)}};
   const answers=make('div','answers'),more=make('div','more');
-  answers.append(button('Geç yanıyor','plain',()=>nudge(-.1)),button('Birlikte','solid',()=>pass('check',{line:index})),button('Erken yanıyor','plain',()=>nudge(.1)));
+  answers.append(button('Geç yanıyor','plain',()=>nudge(index,-.1)),button('Birlikte','solid',()=>pass(index)),button('Erken yanıyor','plain',()=>nudge(index,.1)));
   more.append(button('Satırı tekrar çal','link',()=>playUnit(index)),button('Tek kelime kayıyor','link',()=>toSheet(index)),button('Satır bambaşka yerde','link',()=>toSheet(index)));
   return [make('div','count',doubts.length===1?'Son bir satıra bakar mısın?':`${song.lines.length-doubts.length} satır tamam. ${doubts.length} satıra bakar mısın?`),make('div','near',words(index-1)),big,make('div','near',words(index+1)),make('div','q','Kelimeler sesle birlikte mi yanıyor?'),answers,more];
 }
 function askNotes(index){
   const answers=make('div','answers'),more=make('div','more');
-  const nudge=async by=>{if(await change('notes',{phrase:index,by})){drawAsk();playUnit(index)}};
-  answers.append(button('Tık geç kalıyor','plain',()=>nudge(-NUDGE)),button('Birlikte','solid',()=>pass('notes',{phrase:index})),button('Tık erken geliyor','plain',()=>nudge(NUDGE)));
-  more.append(button('Tekrar çal','link',()=>playUnit(index)),button('Burada basılmasın','link',()=>pass('notes',{phrase:index,silent:true})));
+  answers.append(button('Tık geç kalıyor','plain',()=>nudge(index,-NUDGE)),button('Birlikte','solid',()=>pass(index)),button('Tık erken geliyor','plain',()=>nudge(index,NUDGE)));
+  more.append(button('Tekrar çal','link',()=>playUnit(index)),button('Burada basılmasın','link',()=>pass(index,{silent:true})));
   return [make('div','count',doubts.length===1?'Son bir yere bakar mısın?':`Şarkının ${rows.length-doubts.length} yeri tamam. ${doubts.length} yere bakar mısın?`),make('canvas'),make('div','num count',minute(rows[index].start)),make('div','q','Tıklar melodiyle birlikte mi?'),answers,more];
 }
 const words=i=>song.lines[i]?.words.map(w=>w.text).join(' ')??'';
@@ -548,7 +555,7 @@ function tune(i){
   const box=make('div','tune'),wave=make('div','wave'),row=make('div','answers'),hint='Kayan kelimeyi çizgisinden tutup sesin başladığı yere taşı. Boyalı yer kelimenin sürdüğü kadardır, sağ kenarı da tutulup taşınır.',help=make('p','',hint),error=make('p','error');
   error.setAttribute('role','alert');
   const add=(text,act)=>{const b=button(text,'plain',act);row.append(b);return b};
-  const nudge=async by=>{if(await change('check',{line:i,by})){doubts=doubts.filter(d=>d!==i);drawSheet();around(song.lines[i])}};
+  const nudge=async by=>{if(await mend(i,{by})){doubts=doubts.filter(d=>d!==i);drawSheet();around(song.lines[i])}};
   add('Dinle',()=>around(song.lines[i]));
   add('Daha erken',()=>nudge(-.05));
   add('Daha geç',()=>nudge(.05));
@@ -565,7 +572,7 @@ function tune(i){
     else{for(const b of row.children)b.disabled=false;show.textContent='Yerini ben göstereyim';show.className='plain';help.textContent=hint}
   });
   show.dataset.tap='1';
-  add('Tamam',async()=>{if(await change('check',{line:i})){doubts=doubts.filter(d=>d!==i);pick=-1;halt();drawSheet()}});
+  add('Tamam',async()=>{if(await mend(i)){doubts=doubts.filter(d=>d!==i);pick=-1;halt();drawSheet()}});
   box.append(wave,row,help,error);
   requestAnimationFrame(()=>drawWave(wave,i));
   return box;
@@ -597,7 +604,7 @@ function drawWave(wave,i){
   });
   async function settle(data){
     const key=document.activeElement?.dataset?.k;
-    if(!await change('check',{line:i,...data}))return false;
+    if(!await mend(i,data))return false;
     doubts=doubts.filter(d=>d!==i);drawSheet();
     requestAnimationFrame(()=>rowOf(i).nextElementSibling.querySelector(`[data-k="${key}"]`)?.focus({preventScroll:true}));
     around(song.lines[i]);
@@ -653,7 +660,7 @@ function drawPaper(){
         key.dataset.note=press.note;key.title=press.off?'Geri koy':'Kaldır';key.setAttribute('aria-label',`${keys[press.lane]}, ${key.title}`);
         key.onclick=async e=>{
           e.stopPropagation();
-          if(!await change('notes',{phrase:i,note:press.note}))return;
+          if(!await mend(i,{note:press.note}))return;
           settleRow(i);
           $('verses').querySelector(`[data-note="${press.note}"]`)?.focus({preventScroll:true});
         };
@@ -682,10 +689,10 @@ function settleRow(i){doubts=doubts.filter(d=>d!==i);aim();drawSheet()}
 function tuneNotes(i){
   const box=make('div','tune'),answers=make('div','answers'),error=make('p','error'),all=Object.values(rows[i].presses).flat(),off=all.every(p=>p.off);
   error.setAttribute('role','alert');
-  const nudge=async by=>{if(await change('notes',{phrase:i,by})){settleRow(i);playUnit(i)}};
-  const hush=button(off?'Basışları geri koy':'Burada basılmasın','plain',async()=>{if(await change('notes',{phrase:i,silent:!off}))settleRow(i)});
+  const nudge=async by=>{if(await mend(i,{by})){settleRow(i);playUnit(i)}};
+  const hush=button(off?'Basışları geri koy':'Burada basılmasın','plain',async()=>{if(await mend(i,{silent:!off}))settleRow(i)});
   hush.disabled=!all.length;
-  answers.append(button('Dinle','plain',()=>playUnit(i)),button('Daha erken','plain',()=>nudge(-NUDGE)),button('Daha geç','plain',()=>nudge(NUDGE)),hush,button('Tamam','solid',async()=>{if(await change('notes',{phrase:i})){pick=-1;halt();settleRow(i)}}));
+  answers.append(button('Dinle','plain',()=>playUnit(i)),button('Daha erken','plain',()=>nudge(-NUDGE)),button('Daha geç','plain',()=>nudge(NUDGE)),hush,button('Tamam','solid',async()=>{if(await mend(i)){pick=-1;halt();settleRow(i)}}));
   box.append(answers,make('p','',all.length?'Tek bir basışı kaldırmak için harfine tıkla, geri koymak için bir daha tıkla.':'Burada basış yok.'),error);
   return box;
 }

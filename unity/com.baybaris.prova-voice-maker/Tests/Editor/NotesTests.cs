@@ -87,7 +87,7 @@ namespace ProvaVoice.Making.Tests
             var steps = new List<(MakingStep Step, float Part)>();
             var song = new SongMaker(models).MakeWordless(sound, sound, 44100, (step, part) => steps.Add((step, part)));
             CollectionAssert.AreEqual(new[] { MakingStep.Vocals, MakingStep.Drums, MakingStep.Bass, MakingStep.Notes }, steps.Select(each => each.Step).Distinct());
-            CollectionAssert.AreEqual(new[] { "vocals", "drums", "bass", "pitches" }, models.Released);
+            CollectionAssert.AreEqual(SongMaker.ModelsFor(null), models.Released);
             CollectionAssert.IsOrdered(steps.Where(each => each.Step == MakingStep.Notes).Select(each => each.Part));
             Assert.AreEqual(1, steps.Last().Part);
             Assert.AreEqual(tune.Length, song.Notes.Count(note => note.Lead && note.Melody));

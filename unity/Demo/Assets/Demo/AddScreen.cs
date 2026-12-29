@@ -21,7 +21,7 @@ namespace ProvaVoice.Demo
         string file = "", title = "", artist = "", lyrics = "", found = "", asked = "", problem = "", news = "";
         bool searching, opening, worded;
         Vector2 scroll;
-        volatile int step;
+        volatile MakingStep step;
         volatile float part;
 
         /// <param name="root">Hazırlanan şarkıların yazılacağı klasör.</param>
@@ -71,7 +71,7 @@ namespace ProvaVoice.Demo
         void DrawWork()
         {
             var box = new Rect(Wide / 2 - 400, 380, 800, 12);
-            var (place, count, name) = Preparation.At(worded, (MakingStep)step);
+            var (place, count, name) = Preparation.At(worded, step);
             Write(new Rect(0, 250, Wide, 90), name, 56, Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
             Fill(box, Edge);
             Fill(new Rect(box.x, box.y, box.width * part, box.height), Teal);
@@ -153,9 +153,9 @@ namespace ProvaVoice.Demo
             if (Preparation.AsksFirst(lyrics, title, artist, asked) && !Preparation.GoesOn(await Ask(), lyrics) || opening) return;
             worded = Preparation.Worded(lyrics);
             var language = worded ? Language.Of(lyrics) : null;
-            if ((problem = Preparation.Missing(Models, language?.Code)) != "") return;
+            if ((problem = Preparation.Missing(Models, SongMaker.ModelsFor(language))) != "") return;
             var stop = work = CancellationTokenSource.CreateLinkedTokenSource(closed.Token);
-            (step, part) = (0, 0);
+            (step, part) = (MakingStep.Vocals, 0);
             try
             {
                 var sides = Split(clip);
@@ -164,7 +164,7 @@ namespace ProvaVoice.Demo
                 {
                     using var models = new OnnxModels(folder);
                     var maker = new SongMaker(models);
-                    void Show(MakingStep at, float done) => (step, part) = ((int)at, done);
+                    void Show(MakingStep at, float done) => (step, part) = (at, done);
                     return language != null ? maker.Make(sides[0], sides[1], rate, words, language, Show, stop.Token) : maker.MakeWordless(sides[0], sides[1], rate, Show, stop.Token);
                 });
                 if (closed.IsCancellationRequested) return;

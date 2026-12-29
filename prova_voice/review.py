@@ -49,16 +49,20 @@ def follow_checks(song, checks):
     found = match_checks(song, checks)
     lost = [check for check in checks if not any(check is each for each in found.values())]
     away = {index: round(check["start"] + check["by"] - song["lines"][index]["start"], 3) for index, check in found.items()}
-    moves = [(check, shift_line, (index, away[index])) for index, check in found.items() if away[index]]
-    moves += [(check, shift_word, (index, move["word"], move["by"], move["text"])) for index, check in found.items() for move in check.get("words", []) if move["by"]]
-    # Bir kaydırmanın yeri, komşusu kaydırılınca açılabilir; bu yüzden sığmayan yeniden denenir.
+    moves = [(check, shift_line, (song, index, away[index])) for index, check in found.items() if away[index]]
+    moves += [(check, shift_word, (song, index, move["word"], move["by"], move["text"])) for index, check in found.items() for move in check.get("words", []) if move["by"]]
+    lost += [check for check, *_ in settle_moves(moves)]
+    return [check for check in checks for each in lost if each is check]
+
+
+def settle_moves(moves):
+    """Kaydırmaları (kayıt, işlev, değerleri) uygular, yerine oturmayanları verir; komşusu kayınca yer açılabildiği için sığmayan yeniden denenir."""
     while moves:
-        waiting = [move for move in moves if not move[1](song, *move[2])]
+        waiting = [move for move in moves if not move[1](*move[2])]
         if len(waiting) == len(moves):
             break
         moves = waiting
-    lost += [check for check, *_ in moves]
-    return [check for check in checks for each in lost if each is check]
+    return moves
 
 
 def apply_checks(song, checks, voice):

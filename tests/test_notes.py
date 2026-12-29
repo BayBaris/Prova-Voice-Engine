@@ -37,7 +37,7 @@ def tune(seed, count=240):
 
 
 def figures(notes, one):
-    """Basışların sıklığı, aynı tuşun en kısa arası, art arda aynı tuş ve melodinin yönüne uyma payı."""
+    """Basışların ve aynı tuşun en kısa arası, tuşun melodinin tersine gittiği pay."""
     presses = one["presses"]
     starts = np.array([press["start"] for press in presses])
     lanes = np.array([press["lane"] for press in presses])
@@ -46,16 +46,9 @@ def figures(notes, one):
     same_source = np.array([notes[a["note"]]["source"] == notes[b["note"]]["source"] for a, b in zip(presses, presses[1:])], bool)
     climbs = np.diff(pitches)
     told = (np.abs(climbs) >= 1) & (gaps < 1.5) & same_source
-    run = longest = 1
-    for move in moves:
-        run = run + 1 if move == 0 else 1
-        longest = max(longest, run)
     return {
-        "presses": len(presses), "shortest": float(gaps.min(initial=9)), "sameKey": float(gaps[moves == 0].min(initial=9)),
-        "busiest": max((int(((starts >= at) & (starts < at + 1)).sum()) for at in starts), default=0), "run": longest,
-        "follows": float((np.sign(climbs) == np.sign(moves))[told].mean()) if told.any() else 1.0,
+        "shortest": float(gaps.min(initial=9)), "sameKey": float(gaps[moves == 0].min(initial=9)),
         "against": float((np.sign(climbs) == -np.sign(moves))[told].mean()) if told.any() else 0.0,
-        "share": [round(float((lanes == lane).mean()), 2) for lane in range(len(one["keys"]))] if len(presses) else [],
     }
 
 

@@ -14,9 +14,11 @@ namespace ProvaVoice.Making
         public static double Median(IEnumerable<double> values) => Percentile(values, 50);
 
         /// <summary>Sıralı değerlerin yüzde kaçıncısı; iki değerin arasına düşerse aradan oranlanır.</summary>
-        public static double Percentile(IEnumerable<double> values, double percent)
+        public static double Percentile(IEnumerable<double> values, double percent) => PercentileIn(values.ToArray(), percent);
+
+        /// <summary>Percentile'ın kopya almayan hâli; verilen diziyi karıştırır.</summary>
+        public static double PercentileIn(double[] own, double percent)
         {
-            var own = values.ToArray();
             var place = percent / 100 * (own.Length - 1);
             var low = (int)place;
             var value = Select(own, low);
@@ -121,8 +123,19 @@ namespace ProvaVoice.Making
 
         public static double Spread(float[] values)
         {
-            var mean = values.Average(value => (double)value);
-            return Math.Sqrt(values.Average(value => (value - mean) * (value - mean)));
+            double sum = 0, off = 0;
+            foreach (var value in values) sum += value;
+            var mean = sum / values.Length;
+            foreach (var value in values) off += (value - mean) * (value - mean);
+            return Math.Sqrt(off / values.Length);
+        }
+
+        /// <summary>from ile to arasındaki en yüksek değer; sign eksiyse en düşüğün eksilisi.</summary>
+        public static double Top(double[] line, int from, int to, int sign = 1)
+        {
+            var top = double.NegativeInfinity;
+            for (var i = Math.Max(0, from); i < Math.Min(line.Length, to); i++) top = Math.Max(top, sign * line[i]);
+            return top;
         }
 
         public static double[] RunningMax(IEnumerable<double> values)

@@ -52,8 +52,23 @@ namespace ProvaVoice.Making
 
         static (float Mean, float Spread) Level(float[][] sides)
         {
-            double count = sides.Sum(side => (double)side.Length), mean = sides.Sum(side => side.Sum(value => (double)value)) / count;
-            var spread = Math.Sqrt(sides.Sum(side => side.Sum(value => (value - mean) * (value - mean))) / (count - 1));
+            double count = sides.Sum(side => (double)side.Length), mean = sides.Sum(Total) / count;
+            var spread = Math.Sqrt(sides.Sum(Away) / (count - 1));
+
+            double Total(float[] side)
+            {
+                double sum = 0;
+                foreach (var value in side) sum += value;
+                return sum;
+            }
+
+            double Away(float[] side)
+            {
+                double sum = 0;
+                foreach (var value in side) sum += (value - mean) * (value - mean);
+                return sum;
+            }
+
             return ((float)mean, (float)(spread + 1e-8));
         }
 

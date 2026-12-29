@@ -8,7 +8,7 @@ TOGETHER = 0.04
 HITS = {"low": 36, "middle": 50, "high": 64}
 
 
-def gather(notes):
+def gather(notes, source):
     """Notaları basış anlarına çevirir; her anın perdesi, üstte kalan belirgin sestir."""
     groups = []
     for note in sorted(notes, key=lambda note: note.start):
@@ -17,13 +17,13 @@ def gather(notes):
         else:
             groups.append([note])
     lead = [max(group, key=lambda note: note.power * (1 + 0.05 * (note.pitch - 60))) for group in groups]
-    return mark_melody(set_trust([moment_of(group, note) for group, note in zip(groups, lead)]))
+    return mark_melody(set_trust([moment_of(group, note, source) for group, note in zip(groups, lead)]))
 
 
-def moment_of(group, note):
+def moment_of(group, note, source):
     strongest = max(group, key=lambda other: other.power)
     start = note.start if note.attack or not strongest.attack else strongest.start
-    return {"start": start, "end": max(note.end, start + 0.05), "pitch": note.pitch, "power": note.power, "attack": note.attack, "trust": 0.0, "source": note.source, "melody": True}
+    return {"start": start, "end": max(note.end, start + 0.05), "pitch": note.pitch, "power": note.power, "attack": note.attack, "trust": 0.0, "source": source, "melody": True}
 
 
 def set_trust(found):

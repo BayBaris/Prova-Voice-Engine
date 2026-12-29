@@ -79,24 +79,23 @@ namespace ProvaVoice.Making
         }
 
         /// <summary>Davuldaki vuruşlar; perde yerine kalın, orta ya da ince ses oluşu yazılır.</summary>
-        public static List<Moment> OfDrums(float[] sound, string source)
+        public static List<Moment> OfDrums(float[] sound)
         {
             if (!sound.Any(value => Math.Abs(value) >= 1e-4f)) return new List<Moment>();
             var (times, clear) = NoteHearing.Strikes(NoteHearing.StrikeCurve(sound));
-            const double soft = 0.541196100146197, sharp = 1.306562964876377;
-            var plain = sound.Select(value => (double)value).ToArray();
+            double[] Plain() => Array.ConvertAll(sound, value => (double)value);
             (double[] Line, double Top) low = default, middle = default, high = default;
             Parallel.Invoke(
-                () => low = LevelOf(Curves.Pass(Curves.Pass(plain, Rate, 130, soft), Rate, 130, sharp)),
-                () => middle = LevelOf(Middle(plain)),
-                () => high = LevelOf(Curves.Pass(Curves.Pass(plain, Rate, 6000, soft, true), Rate, 6000, sharp, true)));
+                () => low = LevelOf(Curves.Pass(Plain(), Rate, 130)),
+                () => middle = LevelOf(Middle(Plain())),
+                () => high = LevelOf(Curves.Pass(Plain(), Rate, 6000, true)));
             return times.Select((at, i) =>
             {
                 int here = Math.Min((int)(at * Rate) + 60, sound.Length - 1), before = Math.Max(0, (int)((at - 0.05) * Rate));
                 double Rise((double[] Line, double Top) level) => Math.Max(0, level.Line[here] - level.Line[before]) / level.Top;
                 double deep = Rise(low), body = Rise(middle), power = Math.Max(Math.Max(deep, body), 0.35 * Rise(high));
                 var pitch = body > 0.35 ? Snare : deep > 0.3 ? Kick : Hat;
-                return new Moment { Source = source, Start = at, End = at + 0.1, Pitch = pitch, Power = Math.Min(1, power), Attack = clear[i], Trust = Math.Min(1, 0.3 + clear[i]), Melody = pitch != Hat && power > 0.3 };
+                return new Moment { Source = "drums", Start = at, End = at + 0.1, Pitch = pitch, Power = Math.Min(1, power), Attack = clear[i], Trust = Math.Min(1, 0.3 + clear[i]), Melody = pitch != Hat && power > 0.3 };
             }).ToList();
         }
 

@@ -11,7 +11,7 @@ from onnx import TensorProto, helper, numpy_helper
 
 from .languages import LANGUAGES
 from .letters import CHUNK, EDGE, load_model
-from .notes.hearing import ROUNDS, tone_shapes
+from .notes.hearing import LEAST, ROUNDS, SPARSE, tone_shapes
 
 OPSET = 17
 SMALL = 2000
@@ -77,7 +77,7 @@ def pitch_model():
     """Sesin tayfını hazır tını kalıplarına bölüştürüp her perdenin gücünü veren model (perde, kare)."""
     table, owners = tone_shapes()
     joined = np.array([owners == pitch for pitch in range(owners.max() + 1)], np.float32)
-    values = {"table": table, "turned": table.T, "whole": table.sum(axis=0)[:, None] + 0.002, "joined": joined, "least": 1e-6}
+    values = {"table": table, "turned": table.T, "whole": table.sum(axis=0)[:, None] + SPARSE, "joined": joined, "least": LEAST}
     weights = [numpy_helper.from_array(np.ascontiguousarray(value, np.float32), name) for name, value in values.items()]
     nodes = [helper.make_node("MatMul", ["turned", "seen"], ["first"]), helper.make_node("Max", ["first", "least"], ["power0"])]
     for step in range(ROUNDS):

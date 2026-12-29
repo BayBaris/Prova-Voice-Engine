@@ -36,10 +36,8 @@ namespace ProvaVoice.Demo
         }
 
         /// <summary>Eksik modelleri adıyla söyler; hepsi yerindeyse boş döner.</summary>
-        /// <param name="language">Sözün dili (tr, en); sözsüz şarkıda null.</param>
-        public static string Missing(string folder, string language)
+        public static string Missing(string folder, string[] needed)
         {
-            var needed = language != null ? new[] { "vocals", "drums", language } : new[] { "vocals", "drums", "bass", "pitches" };
             var gone = needed.Select(name => name + ".onnx").Where(name => !File.Exists(Path.Combine(folder, name))).ToArray();
             if (gone.Length == 0) return "";
             var names = gone.Length == 1 ? gone[0] : string.Join(", ", gone.Take(gone.Length - 1)) + " ve " + gone[^1];

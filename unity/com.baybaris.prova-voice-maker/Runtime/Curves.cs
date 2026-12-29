@@ -132,26 +132,30 @@ namespace ProvaVoice.Making
             return low >= values.Count - 1 ? values[values.Count - 1] : values[low] + (values[low + 1] - values[low]) * (at - low);
         }
 
-        /// <summary>Verilen frekansın altını, high ise üstünü geçiren ikinci dereceden süzgeç katı.</summary>
-        public static double[] Pass(double[] sound, int rate, double cut, double sharpness, bool high = false)
+        /// <summary>Verilen frekansın altını, high ise üstünü geçiren dördüncü dereceden Butterworth süzgeci; verilen diziyi değiştirir.</summary>
+        public static double[] Pass(double[] sound, int rate, double cut, bool high = false)
         {
-            double turn = 2 * Math.PI * cut / rate, alpha = Math.Sin(turn) / 2 / sharpness, scale = 1 + alpha, side = high ? -1 : 1, b = (1 - side * Math.Cos(turn)) / 2 / scale;
-            return Filter(sound, b, 2 * side * b, b, -2 * Math.Cos(turn) / scale, (1 - alpha) / scale);
+            double turn = 2 * Math.PI * cut / rate, side = high ? -1 : 1;
+            foreach (var sharpness in new[] { 0.541196100146197, 1.306562964876377 })
+            {
+                double alpha = Math.Sin(turn) / 2 / sharpness, scale = 1 + alpha, b = (1 - side * Math.Cos(turn)) / 2 / scale;
+                Filter(sound, b, 2 * side * b, b, -2 * Math.Cos(turn) / scale, (1 - alpha) / scale);
+            }
+            return sound;
         }
 
-        /// <summary>İkinci dereceden bir süzgeç katını uygular.</summary>
+        /// <summary>İkinci dereceden bir süzgeç katını dizinin üstünde uygular.</summary>
         public static double[] Filter(double[] sound, double b0, double b1, double b2, double a1, double a2)
         {
-            var made = new double[sound.Length];
             double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
             for (var i = 0; i < sound.Length; i++)
             {
                 var x = sound[i];
                 var y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
                 (x2, x1, y2, y1) = (x1, x, y1, y);
-                made[i] = y;
+                sound[i] = y;
             }
-            return made;
+            return sound;
         }
     }
 }

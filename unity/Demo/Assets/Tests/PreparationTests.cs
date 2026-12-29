@@ -40,9 +40,9 @@ namespace ProvaVoice.Demo.Tests
             try
             {
                 foreach (var name in new[] { "vocals", "drums", "tr" }) File.WriteAllText(Path.Combine(folder, name + ".onnx"), "");
-                Assert.That(Preparation.Missing(folder, "tr"), Is.Empty);
-                Assert.That(Preparation.Missing(folder, "en"), Does.Contain("eksik: en.onnx."));
-                Assert.That(Preparation.Missing(folder, null), Does.Contain("eksik: bass.onnx ve pitches.onnx."));
+                Assert.That(Preparation.Missing(folder, SongMaker.ModelsFor(Language.Turkish)), Is.Empty);
+                Assert.That(Preparation.Missing(folder, SongMaker.ModelsFor(Language.English)), Does.Contain("eksik: en.onnx."));
+                Assert.That(Preparation.Missing(folder, SongMaker.ModelsFor(null)), Does.Contain("eksik: bass.onnx ve pitches.onnx."));
             }
             finally
             {

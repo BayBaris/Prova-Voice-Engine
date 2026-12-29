@@ -201,7 +201,7 @@ namespace ProvaVoice.Making
         /// <summary>Vuruşlar davulun kalın sesine denk gelmiyorsa yarım vuruş kaydırır.</summary>
         public static List<double> OnKick(float[] drums, int rate, List<double> beats)
         {
-            var low = Curves.Pass(Curves.Pass(drums.Select(value => (double)value).ToArray(), rate, 120, 0.541196100146197), rate, 120, 1.306562964876377);
+            var low = Curves.Pass(drums.Select(value => (double)value).ToArray(), rate, 120);
             double Strength(List<double> times) => times.Where(at => at > 0 && (at + 0.1) * rate < low.Length).Average(at =>
             {
                 int from = (int)(at * rate), to = (int)((at + 0.07) * rate);

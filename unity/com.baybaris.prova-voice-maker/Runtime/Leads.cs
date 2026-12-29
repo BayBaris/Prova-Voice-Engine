@@ -25,20 +25,7 @@ namespace ProvaVoice.Making
                 return levels[row].Select((level, i) => Math.Max(level - Math.Max(whole[i], top - 20), Silent) + each.Bias - (starts.Any(at => at >= edges[i] && at < edges[i + 1]) ? 0 : 8)).ToArray();
             }).ToArray();
 
-            var rows = Enumerable.Range(0, names.Length).ToArray();
-            var best = rows.Select(row => score[row][0]).ToArray();
-            var back = new List<int[]>();
-            for (var i = 1; i < count; i++)
-            {
-                var old = best;
-                double From(int row, int before) => old[before] - (row == before ? 0 : Switch);
-                back.Add(rows.Select(row => Numbers.Best(rows, before => From(row, before))).ToArray());
-                best = rows.Select(row => From(row, back[back.Count - 1][row]) + score[row][i]).ToArray();
-            }
-            var path = new int[count];
-            path[count - 1] = Numbers.Best(rows, row => best[row]);
-            for (var i = count - 1; i > 0; i--) path[i - 1] = back[i - 1][path[i]];
-
+            var path = Grid.BestPath(Enumerable.Range(0, count).Select(i => score.Select(row => row[i]).ToArray()).ToArray(), (i, k) => i == k ? 0 : Switch);
             var leads = new List<MadeSong.Lead>();
             for (var i = 0; i < count; i++)
                 if (i > 0 && path[i] == path[i - 1]) leads[leads.Count - 1].End = edges[i + 1];

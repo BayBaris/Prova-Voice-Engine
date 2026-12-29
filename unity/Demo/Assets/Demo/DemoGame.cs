@@ -351,7 +351,7 @@ namespace ProvaVoice.Demo
 
         void DrawResult()
         {
-            var hits = presses.All.Where(press => press.Verdict is Verdict.Perfect or Verdict.Early or Verdict.Late).ToList();
+            var hits = presses.All.Where(press => press.Hit).ToList();
             Write(new Rect(0, 230, Wide, 90), $"{presses.All.Count} {(Wordless ? "notadan" : "heceden")} {hits.Count} tanesine {(Wordless ? "doğru " : "")}bastın", 56, Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
             if (hits.Count > 0)
             {

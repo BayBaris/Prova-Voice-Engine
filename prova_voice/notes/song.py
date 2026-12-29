@@ -1,11 +1,10 @@
 import librosa
 import numpy as np
-import soundfile
 
 from ..review import read_checks
 from ..song_map import FORMAT, VERSION, find_faults, write_map
 from . import chart, grid, hearing, lead, moments
-from .review import correct, cut_phrases, doubtful_phrases, match_phrases
+from .review import correct, cut_phrases, open_doubts
 
 # Dosyanın adı ve haritadaki kaynağın adı.
 STEMS = {"drums": "drums", "bass": "bass", "vocals": "vocals", "rest": "other"}
@@ -18,7 +17,7 @@ def map_notes(folder, about):
         raise ValueError(f"{folder.name}: basılacak nota duyulmuyor")
     write_map(folder / "work/placed.json", song)
     checks = read_checks(folder)
-    seen, doubts, phrases = match_phrases(song, checks), doubtful_phrases(song), cut_phrases(song)
+    doubts, phrases = open_doubts(song, checks), cut_phrases(song)
     song, _, lost = correct(song, checks)
     for check in lost:
         print(f"checks.json: {check['start']:.2f} sn'deki düzeltme uygulanamadı")
@@ -27,14 +26,12 @@ def map_notes(folder, about):
     presses = ", ".join(f"{one['level']} {len(one['presses'])}" for one in song["charts"])
     print(f"{folder.name}: {len(song['notes'])} nota, {front} tanesi önde, {len(song['sections'])} bölüm; basışlar: {presses}")
     for index in doubts:
-        if index not in seen:
-            print(f"  dinlenmeli: {phrases[index]['start']:.2f} sn ile {phrases[index]['end']:.2f} sn arası")
+        print(f"  dinlenmeli: {phrases[index]['start']:.2f} sn ile {phrases[index]['end']:.2f} sn arası")
     return song, find_faults(song)
 
 
 def load(path):
-    sound, rate = soundfile.read(path, dtype="float32", always_2d=True)
-    return librosa.resample(sound.mean(axis=1), orig_sr=rate, target_sr=hearing.RATE, res_type="soxr_hq")
+    return librosa.load(path, sr=hearing.RATE)[0]
 
 
 def find_song(stems, name="", title="", artist=""):
@@ -43,10 +40,10 @@ def find_song(stems, name="", title="", artist=""):
     stems = {source: sound[:shortest] for source, sound in stems.items()}
     mix = sum(stems.values())
     length, stems = shortest / hearing.RATE, tidy(stems, mix)
-    found = {source: moments.drum_moments(sound) if source == "drums" else moments.gather(hearing.find_notes(sound, source)) for source, sound in stems.items()}
+    found = {source: moments.drum_moments(sound) if source == "drums" else moments.gather(hearing.find_notes(sound), source) for source, sound in stems.items()}
     drums = stems.get("drums")
     loud = drums is not None and np.std(drums) > 0.1 * np.std(mix)
-    strength = grid.beat_cue([mix, drums] if loud else [mix], [moment for group in found.values() for moment in group], length)
+    strength = grid.beat_cue([mix, drums] if loud else [mix], [moment for group in found.values() for moment in group])
     struck = [moment["start"] for group in found.values() for moment in group if moment["trust"] > 0.6]
     beats, steady, parts = grid.find_beats(strength, length, struck)
     if beats:

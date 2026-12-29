@@ -129,9 +129,7 @@ class Desk:
         song = read_map(folder)
         if is_wordless(folder):
             placed, checks = read_placed(folder), read_checks(folder)
-            seen = notes.match_phrases(placed, checks)
-            doubts = [index for index in notes.doubtful_phrases(placed) if index not in seen]
-            return {"song": song, "rows": notes.correct(placed, checks)[1], "doubts": doubts, "folder": str(folder)}
+            return {"song": song, "rows": notes.correct(placed, checks)[1], "doubts": notes.open_doubts(placed, checks), "folder": str(folder)}
         voice, shape = self.hear(folder)
         seen = match_checks(read_placed(folder), read_checks(folder))
         doubts = [index for index in doubtful_lines(song, voice) if index not in seen]
@@ -198,8 +196,7 @@ class Desk:
             if note is not None:
                 notes.toggle_press(placed, index, check, note)
             if silent is not None:
-                check.pop("gone", None)
-                check["silent"] = bool(silent)
+                notes.set_silent(check, silent)
             song, rows, left = notes.correct(placed, checks)
             if len(left) > lost:
                 raise ValueError("Basışlar daha fazla kaymıyor, komşu basışa giriyor." if by else "Geri konamıyor, komşu basış oraya kaymış.")

@@ -28,7 +28,7 @@ namespace ProvaVoice.Making
             {
                 float done = found.Count;
                 Reach(0.75 * done / stems.Count);
-                found.Add(source == "drums" ? Moments.OfDrums(sound, source) : Moments.Gather(NoteHearing.FindNotes(models, sound, part => Reach(0.75 * (done + 0.8 * part) / stems.Count), cancel), source));
+                found.Add(source == "drums" ? Moments.OfDrums(sound) : Moments.Gather(NoteHearing.FindNotes(models, sound, part => Reach(0.75 * (done + 0.8 * part) / stems.Count), cancel), source));
             }
             models.Release(NoteHearing.Model);
             var ordered = found.SelectMany(group => group).OrderBy(moment => moment.Start).ToList();

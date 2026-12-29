@@ -45,18 +45,25 @@ namespace ProvaVoice.Making
                 var top = row.Max() + 1e-9;
                 score[index] = row.Select(value => value / top).ToArray();
             }, _ => { });
+            var smooth = Curves.Smooth(BestPath(score, (i, k) => 0.09 * Math.Abs(i - k)).Select(at => Math.Log(speeds[at])).ToArray(), 6);
+            return Enumerable.Range(0, strength.Length).Select(frame => Math.Exp(Curves.Between(smooth, (double)frame / step))).ToArray();
+        }
+
+        /// <summary>Her satırda bir sütun seçer; puanların toplamından geçiş bedelleri çıkınca en yüksek kalan yolu verir.</summary>
+        public static int[] BestPath(double[][] score, Func<int, int, double> jump)
+        {
             var best = score[0];
             var back = new List<int[]>();
             foreach (var row in score.Skip(1))
             {
-                var from = new int[speeds.Length];
-                var next = new double[speeds.Length];
-                for (var i = 0; i < speeds.Length; i++)
+                var from = new int[row.Length];
+                var next = new double[row.Length];
+                for (var i = 0; i < row.Length; i++)
                 {
                     var top = double.NegativeInfinity;
-                    for (var k = 0; k < speeds.Length; k++)
+                    for (var k = 0; k < row.Length; k++)
                     {
-                        var value = best[k] - 0.09 * Math.Abs(i - k);
+                        var value = best[k] - jump(i, k);
                         if (value > top) (top, from[i]) = (value, k);
                     }
                     next[i] = top + row[i];
@@ -67,8 +74,7 @@ namespace ProvaVoice.Making
             var path = new int[score.Length];
             path[path.Length - 1] = Array.IndexOf(best, best.Max());
             for (var i = path.Length - 1; i > 0; i--) path[i - 1] = back[i - 1][path[i]];
-            var smooth = Curves.Smooth(path.Select(at => Math.Log(speeds[at])).ToArray(), 6);
-            return Enumerable.Range(0, strength.Length).Select(frame => Math.Exp(Curves.Between(smooth, (double)frame / step))).ToArray();
+            return path;
         }
 
         /// <summary>Şarkının çoğu tek hızdaysa ondan sapan yerleri o hıza çeker; hızlanan şarkıyı olduğu gibi bırakır.</summary>
@@ -108,18 +114,13 @@ namespace ProvaVoice.Making
                 var (beats, steady) = Follow(strength, length, curve.Select(speed => speed * turn).ToArray());
                 double three = FitOf(beats, starts, 3), four = FitOf(beats, starts, 4);
                 var worth = beats.Length == 0 ? 0 : beats.Average(at => Around(strength, at)) / mean * (0.5 + Math.Max(three, four));
-                if (double.IsNegativeInfinity(best.Worth) || worth > 1.15 * best.Worth) best = (worth, beats, steady, three > four + 0.2 ? 3 : 4);
+                if (worth > 1.15 * best.Worth) best = (worth, beats, steady, three > four + 0.2 ? 3 : 4);
             }
             return (best.Beats, best.Steady, best.Parts);
         }
 
         /// <summary>Eğrinin, verilen saniyenin hemen çevresindeki en yüksek değeri.</summary>
-        static double Around(double[] line, double at)
-        {
-            double top = 0;
-            for (var i = Math.Max(0, (int)(at / Sec) - 4); i < Math.Min(line.Length, (int)(at / Sec) + 5); i++) top = Math.Max(top, line[i]);
-            return top;
-        }
+        static double Around(double[] line, double at) => Math.Max(0, Numbers.Top(line, (int)(at / Sec) - 4, (int)(at / Sec) + 5));
 
         static (double[] Beats, double Steady) Follow(double[] strength, double length, double[] curve)
         {

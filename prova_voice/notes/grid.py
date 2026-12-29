@@ -3,10 +3,8 @@ import librosa
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
-from .hearing import RATE
+from ..voice import HOP, RATE, SEC
 
-HOP = 220
-SEC = HOP / RATE
 PACES = np.geomspace(55, 210, 120)
 
 
@@ -14,7 +12,7 @@ def flux(sound):
     return librosa.onset.onset_strength(y=sound, sr=RATE, hop_length=HOP, aggregate=np.mean)
 
 
-def beat_cue(sounds, found, length):
+def beat_cue(sounds, found):
     """Vuruş arayan eğri: seslerdeki ani girişlerle bulunan notaların başlangıçları."""
     lines = [flux(sound) for sound in sounds]
     size = min(len(line) for line in lines)
@@ -38,6 +36,12 @@ def pace_curve(strength):
     score = score * np.exp(-0.5 * (np.log2(PACES / 112) / 0.75) ** 2)
     score = score / (score.max(axis=1, keepdims=True) + 1e-9)
     jump = 0.09 * np.abs(np.arange(len(PACES))[:, None] - np.arange(len(PACES))[None])
+    path = gaussian_filter1d(np.log(PACES[best_path(score, jump)]), 6)
+    return np.exp(np.interp(np.arange(len(strength)), np.arange(len(path)) * 20, path))
+
+
+def best_path(score, jump):
+    """Her satırda bir sütun seçer; puanların toplamından geçiş bedelleri çıkınca en yüksek kalan yolu verir."""
     best, back = score[0], []
     for row in score[1:]:
         whole = best[None] - jump
@@ -46,8 +50,7 @@ def pace_curve(strength):
     path = [int(best.argmax())]
     for row in reversed(back):
         path.append(int(row[path[-1]]))
-    path = gaussian_filter1d(np.log(PACES[path[::-1]]), 6)
-    return np.exp(np.interp(np.arange(len(strength)), np.arange(len(path)) * 20, path))
+    return path[::-1]
 
 
 def hold_pace(paces):

@@ -108,7 +108,7 @@ namespace ProvaVoice.Demo
                 var filled = (float)press.Filled(now) * Speed;
                 if (filled > 0) Pill(new Rect(at.x - Bar / 2, at.y - Bar / 2, filled + Bar, Bar), Teal);
             }
-            if (judged && press.Verdict is not (Verdict.Missed or Verdict.WrongKey)) size += 14 * (1 - Mathf.Clamp01((float)((now - press.Start) / Swell)));
+            if (press.Hit) size += 14 * (1 - Mathf.Clamp01((float)((now - press.Start) / Swell)));
             var (color, letter) = (DemoGame.Tint(press, true), Ground);
             color.a = letter.a = judged ? 0.55f : 1;
             var round = new Rect(at.x - size, at.y - size, size * 2, size * 2);

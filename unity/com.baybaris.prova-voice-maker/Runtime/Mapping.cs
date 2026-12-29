@@ -219,18 +219,11 @@ namespace ProvaVoice.Making
             var peak = double.NegativeInfinity;
             for (var frame = start; frame < stop; frame++)
             {
-                peak = Math.Max(peak, -Loudest(level, frame, 3, -1));
+                peak = Math.Max(peak, -Numbers.Top(level, frame, frame + 3, -1));
                 // Hecenin başındaki ünsüzün kısa kesintisi sönme sayılmaz.
-                if (frame - start > 5 && Loudest(level, frame, frame - start < 15 ? 6 : 3) < peak - Fade) return frame;
+                if (frame - start > 5 && Numbers.Top(level, frame, frame + (frame - start < 15 ? 6 : 3)) < peak - Fade) return frame;
             }
             return stop;
-        }
-
-        static double Loudest(double[] level, int from, int count, int sign = 1)
-        {
-            var top = double.NegativeInfinity;
-            for (var i = from; i < Math.Min(level.Length, from + count); i++) top = Math.Max(top, sign * level[i]);
-            return top;
         }
     }
 }

@@ -71,7 +71,7 @@ namespace ProvaVoice.Making
             var seen = Mel.Bands(sound, Rate, 1024, Fine, bands, 60, 10000, true);
             var every = new double[bands * seen[0].Length];
             for (var band = 0; band < bands; band++) Array.Copy(seen[band], 0, every, band * seen[0].Length, seen[0].Length);
-            var whole = Numbers.Percentile(every, 99.5) + 1e-9;
+            var whole = Numbers.PercentileIn(every, 99.5) + 1e-9;
             Parallel.ForEach(seen, band =>
             {
                 for (var i = 0; i < band.Length; i++) band[i] = (float)Math.Log(1 + 200 * (band[i] / whole));
@@ -124,20 +124,20 @@ namespace ProvaVoice.Making
             var notes = new List<Heard>();
             foreach (var peak in Curves.Peaks(rise, 0.05, 5))
             {
-                double ahead = Top(line, peak, peak + 9), behind = -Top(line, peak - 6, peak + 1, -1);
+                double ahead = Numbers.Top(line, peak, peak + 9), behind = -Numbers.Top(line, peak - 6, peak + 1, -1);
                 if (ahead < 0.08 || ahead - behind < 0.35 * ahead) continue;
                 var about = peak * Sec;
                 var strike = Numbers.Best(Between(times, about - 0.06, about + 0.06).Append(-1), i => i < 0 ? -9 : clear[i] - 3 * Math.Abs(times[i] - about));
                 var struck = strike >= 0 && clear[strike] > 0.25;
-                if (!struck && Around(row).Max(near => Top(power[near], peak - 24, Math.Max(1, peak - 2))) > 0.45 * ahead && !IsStep(row, peak, ahead)) continue;
+                if (!struck && Around(row).Max(near => Numbers.Top(power[near], peak - 24, Math.Max(1, peak - 2))) > 0.45 * ahead && !IsStep(row, peak, ahead)) continue;
                 var end = peak + 4;
                 var floor = Math.Max(0.04, 0.1 * ahead);
                 while (end < line.Length && line[end] > floor) end++;
                 var start = struck ? times[strike] : BirthOf(about, row + Low);
                 var last = notes.LastOrDefault();
-                if (last != null && (start - last.Start < 0.07 || last.End > start - 0.02 && Top(line, peak - 12, peak) > 0.3 * ahead && !Renewed(start, row + Low))) continue;
+                if (last != null && (start - last.Start < 0.07 || last.End > start - 0.02 && Numbers.Top(line, peak - 12, peak) > 0.3 * ahead && !Renewed(start, row + Low))) continue;
                 if (last != null) last.End = Math.Min(last.End, start);
-                notes.Add(new Heard { Start = start, End = Math.Max(end * Sec, start + 0.05), Pitch = row + Low, Power = Top(line, peak, Math.Max(peak + 9, Math.Min(end, peak + 30))), Attack = strike >= 0 ? clear[strike] : 0 });
+                notes.Add(new Heard { Start = start, End = Math.Max(end * Sec, start + 0.05), Pitch = row + Low, Power = Numbers.Top(line, peak, Math.Max(peak + 9, Math.Min(end, peak + 30))), Attack = strike >= 0 ? clear[strike] : 0 });
             }
             return notes;
         }
@@ -145,7 +145,7 @@ namespace ProvaVoice.Making
         /// <summary>Ses bu perdeye yandakinden kalıcı olarak mı geçti, yoksa titreşip geri mi dönüyor.</summary>
         bool IsStep(int row, int peak, double ahead)
         {
-            if (Top(power[row], peak - 24, Math.Max(1, peak - 2)) > 0.45 * ahead) return false;
+            if (Numbers.Top(power[row], peak - 24, Math.Max(1, peak - 2)) > 0.45 * ahead) return false;
             var frames = power[row].Length;
             int from = Math.Min(peak + 4, frames - 1), to = Math.Min(peak + 20, frames);
             double Mean(int near) => Enumerable.Range(from, to - from).Average(frame => power[near][frame]);
@@ -227,13 +227,13 @@ namespace ProvaVoice.Making
             var (lines, first) = PitchLines(at - 0.12, at + 0.12, pitch);
             var middle = (int)((at - first) * Rate / Fine);
             if (middle < 5 || lines[0].Length < middle + 15) return false;
-            var after = lines.Select(line => Top(line, middle, middle + 27)).ToArray();
+            var after = lines.Select(line => Numbers.Top(line, middle, middle + 27)).ToArray();
             var heard = Enumerable.Range(0, lines.Length).Where(part => after[part] > 0.04 * after.Max()).ToArray();
             if (heard.Length == 0) return false;
             var mean = lines[0].Select((_, i) => heard.Average(part => lines[part][i] / after[part])).ToArray();
-            var dip = 1 + Top(mean, middle - 16, middle + 5, -1) / Top(mean, middle, middle + 27);
+            var dip = 1 + Numbers.Top(mean, middle - 16, middle + 5, -1) / Numbers.Top(mean, middle, middle + 27);
             var frame = (int)(at * Rate / Fine);
-            return dip > 0.25 && dip * Math.Max(0, Top(curve, frame - 12, frame + 12)) > Renewal;
+            return dip > 0.25 && dip * Math.Max(0, Numbers.Top(curve, frame - 12, frame + 12)) > Renewal;
         }
 
         /// <summary>Notanın sesinin gerçekten yükselmeye başladığı an.</summary>
@@ -247,7 +247,7 @@ namespace ProvaVoice.Making
             if (line.Length > 3 * edge) line = line.Skip(edge).Take(line.Length - 2 * edge).ToArray();
             var offset = first + edge * Span;
             var middle = Math.Max(1, Math.Min(line.Length - 1, (int)((about - offset) / Span)));
-            double before = -Top(line, 0, middle + edge, -1), after = Top(line, middle, line.Length);
+            double before = -Numbers.Top(line, 0, middle + edge, -1), after = Numbers.Top(line, middle, line.Length);
             if (after <= before * 1.15) return about;
             var low = middle;
             while (line[low] < before + 0.6 * (after - before)) low++;
@@ -284,13 +284,6 @@ namespace ProvaVoice.Making
         static IEnumerable<int> Between(double[] sorted, double from, double to)
         {
             for (var i = Numbers.Place(sorted, from); i < sorted.Length && sorted[i] < to; i++) yield return i;
-        }
-
-        static double Top(double[] line, int from, int to, int sign = 1)
-        {
-            var top = double.NegativeInfinity;
-            for (var i = Math.Max(0, from); i < Math.Min(line.Length, to); i++) top = Math.Max(top, sign * line[i]);
-            return top;
         }
     }
 }

@@ -20,9 +20,9 @@ from prova_voice.notes.song import STEMS, load
 NEAR = 0.05
 
 
-def match(truth, heard, near=NEAR, same=None):
+def match(truth, heard, near=NEAR):
     """Birebir eşleşen anlar; en yakından başlar."""
-    pairs = sorted((abs(a["start"] - b["start"]), i, j) for i, a in enumerate(truth) for j, b in enumerate(heard) if abs(a["start"] - b["start"]) <= near and (same is None or same(a, b)))
+    pairs = sorted((abs(a["start"] - b["start"]), i, j) for i, a in enumerate(truth) for j, b in enumerate(heard) if abs(a["start"] - b["start"]) <= near)
     left, right, kept = set(), set(), []
     for _, i, j in pairs:
         if i not in left and j not in right:
@@ -62,7 +62,8 @@ def score(piece, song):
     bars = [{"start": at} for at in song["bars"] if piece.beats[0] - 0.1 < at < end]
     bar_hits = len(match([{"start": at} for at in piece.bars], bars, 0.07))
     bar = np.median(np.diff(piece.bars))
-    cuts, true_cuts = [one for one in song["sections"][1:]], [{"start": at} for at in piece.sections[1:]]
+    cuts, true_cuts = song["sections"][1:], [{"start": at} for at in piece.sections[1:]]
+    cut_hits = len(match(true_cuts, cuts, bar * 1.1))
     at = np.arange(piece.beats[0], piece.beats[-1], 0.1)
     name_at = lambda spans, t: next((source for a, b, source in spans if a <= t < b), None)
     heard_leads = [(one["start"], one["end"], one["source"]) for one in song["leads"]]
@@ -74,7 +75,7 @@ def score(piece, song):
         "length": round(float(np.median([abs((b["end"] - b["start"]) - (a["end"] - a["start"])) for a, b in sung])) * 1000) if sung else None,
         "longRecall": share(sum(b["long"] for _, b in long_true), len(long_true)), "longPrecision": share(sum(a["end"] - a["start"] >= chart.LONG - 0.1 for a, _ in long_heard), len(long_heard)),
         "beatTrust": song["beatTrust"], "beat": share(2 * hits, len(truth) + len(beats)), "bar": share(2 * bar_hits, len(piece.bars) + len(bars)),
-        "section": share(len(match(true_cuts, cuts, bar * 1.1)), len(true_cuts)), "sectionExtra": len(cuts) - len(match(true_cuts, cuts, bar * 1.1)),
+        "section": share(cut_hits, len(true_cuts)), "sectionExtra": len(cuts) - cut_hits,
         "lead": share(sum(name_at(piece.leads, t) == name_at(heard_leads, t) for t in at), len(at)),
     }
     anything = together(tones)

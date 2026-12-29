@@ -7,7 +7,8 @@ import numpy as np
 from scipy.ndimage import maximum_filter1d, median_filter, uniform_filter1d
 from scipy.signal import fftconvolve, find_peaks
 
-RATE = 22050
+from ..voice import RATE
+
 HOP = 256
 SEC = HOP / RATE
 FINE = 64
@@ -15,6 +16,8 @@ LOW, HIGH = 28, 98
 STEP = 3
 BINS = 88 * STEP
 ROUNDS = 50
+SPARSE = 0.002
+LEAST = 1e-6
 EARLY = 0.009
 RENEWED = 0.035
 
@@ -26,7 +29,6 @@ class Heard:
     end: float
     pitch: float
     power: float
-    source: str = "other"
     attack: float = 0.0
 
 
@@ -60,10 +62,16 @@ def pitch_powers(sound):
     seen = shape_of(sound)
     seen = seen / (np.percentile(seen.sum(axis=0), 95) + 1e-9)
     table, owners = tone_shapes()
-    power = np.maximum(table.T @ seen, 1e-6)
-    whole = table.sum(axis=0)[:, None]
+    power = np.maximum(table.T @ seen, LEAST)
+    whole = table.sum(axis=0)[:, None] + SPARSE
+    made, turn = np.empty_like(seen), np.empty_like(power)
     for _ in range(ROUNDS):
-        power *= table.T @ (seen / (table @ power + 1e-6)) / (whole + 0.002)
+        np.matmul(table, power, out=made)
+        made += LEAST
+        np.divide(seen, made, out=made)
+        np.matmul(table.T, made, out=turn)
+        turn /= whole
+        power *= turn
     joined = np.zeros((HIGH - LOW + 1, seen.shape[1]), np.float32)
     for row, owner in zip(power, owners):
         if owner >= 0:
@@ -81,13 +89,13 @@ def strike_curve(sound):
     return uniform_filter1d(np.pad(rise, (lag // 2, lag - lag // 2)), 3)
 
 
-def strikes(curve, gap=0.05):
+def strikes(curve):
     """Girişlerin saniyesi ve belirginliği (0-1)."""
     span = FINE / RATE
     floor = median_filter(curve, int(0.5 / span) | 1, mode="nearest")
     scale = np.maximum(maximum_filter1d(uniform_filter1d(curve, 5), int(6 / span)), max(0.12, 0.25 * curve.max()))
     clear = (curve - floor) / scale
-    peaks, _ = find_peaks(clear, height=0.12, distance=max(1, int(gap / span)), prominence=0.08)
+    peaks, _ = find_peaks(clear, height=0.12, distance=int(0.05 / span), prominence=0.08)
     return peaks * span + EARLY, np.clip(clear[peaks], 0, 1)
 
 
@@ -119,9 +127,9 @@ def renewed(sound, curve, at, pitch):
     return dip > 0.25 and dip * curve[max(0, frame - 12): frame + 12].max(initial=0) > RENEWED
 
 
-def birth_of(sound, about, pitch, reach=0.09):
+def birth_of(sound, about, pitch):
     """Notanın sesinin gerçekten yükselmeye başladığı an."""
-    lines, first = pitch_lines(sound, about - reach - 0.05, about + reach + 0.05, pitch)
+    lines, first = pitch_lines(sound, about - 0.09 - 0.05, about + 0.09 + 0.05, pitch)
     line = np.sqrt((lines ** 2).sum(axis=0))
     if len(line) < 12:
         return about
@@ -141,7 +149,7 @@ def birth_of(sound, about, pitch, reach=0.09):
     return offset + low * span
 
 
-def find_notes(sound, source="other"):
+def find_notes(sound):
     """Kayıttaki bütün notaları, aynı anda çalınanlar dahil, bulur."""
     if np.abs(sound).max(initial=0) < 1e-4:
         return []
@@ -156,20 +164,21 @@ def find_notes(sound, source="other"):
         line = smooth[row]
         if line.max() < 0.08:
             continue
-        found += row_notes(sound, curve, line, row + LOW, times, clear, smooth, source)
-    found += repeats(sound, curve, found, times, clear, smooth, source)
+        found += row_notes(sound, curve, line, row + LOW, times, clear, smooth)
+    found += repeats(sound, curve, found, times, clear, smooth)
     return drop_ghosts(sorted(found, key=lambda note: note.start))
 
 
-def repeats(sound, curve, notes, times, clear, power, source):
+def repeats(sound, curve, notes, times, clear, power):
     """Aynı perdede hızla yinelenen notalar perde gücünde birleşir; ses girişinde gücü yeniden yükselen perdeye yeni nota açar."""
     fresh = []
+    starts, powers = np.array([note.start for note in notes]), np.array([note.power for note in notes])
     for at, strength in zip(times, clear):
         if strength < 0.15:
             continue
         frame = min(int((at + 0.03) / SEC), power.shape[1] - 1)
         level = power[:, frame]
-        known = max((note.power for note in notes if abs(note.start - at) < 0.045), default=0)
+        known = powers[np.abs(starts - at) < 0.045].max(initial=0)
         if known > 0.5 * level.max():
             continue
         best = None
@@ -185,11 +194,11 @@ def repeats(sound, curve, notes, times, clear, power, source):
         for note in notes + fresh:
             if note.pitch == pitch and note.start < at < note.end:
                 end, note.end = max(end, note.end), float(at)
-        fresh.append(Heard(float(at), end, pitch, float(level[best]), source, float(strength)))
+        fresh.append(Heard(float(at), end, pitch, float(level[best]), float(strength)))
     return fresh
 
 
-def row_notes(sound, curve, line, pitch, times, clear, power, source):
+def row_notes(sound, curve, line, pitch, times, clear, power):
     notes, lag = [], 4
     rise = np.pad(np.maximum(0, line[lag:] - line[:-lag]), (lag // 2, lag - lag // 2))
     peaks, _ = find_peaks(rise, height=0.05, distance=5)
@@ -216,7 +225,7 @@ def row_notes(sound, curve, line, pitch, times, clear, power, source):
         if notes:
             notes[-1].end = min(notes[-1].end, start)
         attack = float(clear[strike]) if strike is not None else 0.0
-        notes.append(Heard(start, max(end * SEC, start + 0.05), pitch, float(line[peak: max(peak + 9, min(end, peak + 30))].max()), source, attack))
+        notes.append(Heard(start, max(end * SEC, start + 0.05), pitch, float(line[peak: max(peak + 9, min(end, peak + 30))].max()), attack))
     return notes
 
 

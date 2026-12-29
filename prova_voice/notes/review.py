@@ -3,7 +3,7 @@ from copy import deepcopy
 
 import numpy as np
 
-from ..review import APART, match_starts
+from ..review import APART, match_starts, settle_moves
 from .chart import LONG, RELEASE
 
 BARS = 4
@@ -53,6 +53,12 @@ def match_phrases(song, checks):
     return match_starts([phrase["start"] for phrase in cut_phrases(song)], checks)
 
 
+def open_doubts(song, checks):
+    """Dinlenmesi iyi olacak ama henüz bakılmamış parçalar."""
+    seen = match_phrases(song, checks)
+    return [index for index in doubtful_phrases(song) if index not in seen]
+
+
 def find_gone(song, own, check):
     """Parçada elle kaldırılan basışların notaları ve artık karşılığı olmayan kayıtların sayısı."""
     if check.get("silent"):
@@ -79,6 +85,12 @@ def toggle_press(song, index, check, note):
     check["gone"] = [{"at": song["notes"][i]["start"], "source": song["notes"][i]["source"]} for i in sorted(gone ^ {note})]
 
 
+def set_silent(check, silent):
+    """Parçanın bütün basışlarını susturur ya da geri koyar; tek tek kaldırılanlar unutulur."""
+    check.pop("gone", None)
+    check["silent"] = bool(silent)
+
+
 def correct(placed, checks):
     """Motorun yerleştirdiği haritaya elle verilen düzeltmeleri işler.
 
@@ -97,19 +109,15 @@ def correct(placed, checks):
 
     shifts = [0.0] * len(phrases)
     starts = lambda own: [placed["notes"][i]["start"] + shifts[homes[i]] for i in own]
-    moves = [(index, check) for index, check in found.items() if check["by"]]
-    # Bir parçanın yeri, komşusu kayınca açılabilir; bu yüzden sığmayan yeniden denenir.
-    while moves:
-        waiting = []
-        for index, check in moves:
-            shifts[index] = check["by"]
-            if not all(fits(starts(own), song["duration"]) for own in kept):
-                shifts[index] = 0.0
-                waiting.append((index, check))
-        if len(waiting) == len(moves):
-            lost += [check for _, check in waiting]
-            break
-        moves = waiting
+
+    def shift_phrase(index, by):
+        shifts[index] = by
+        if all(fits(starts(own), song["duration"]) for own in kept):
+            return True
+        shifts[index] = 0.0
+        return False
+
+    lost += [check for check, *_ in settle_moves([(check, shift_phrase, (index, check["by"])) for index, check in found.items() if check["by"]])]
 
     for i, note in enumerate(notes):
         by = shifts[homes[i]]
