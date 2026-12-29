@@ -192,7 +192,9 @@ Oyun motorunun içe aktarırken yaptığı sıkıştırma bu dosyanın dışınd
 uv run --extra models prova-voice models
 ```
 
-`unity/Demo` deneme sahnesidir: Unity Hub'da "Add project from disk" ile eklenir, `Assets/Demo/Demo.unity` açılıp Play'e basılır. `songs/` altındaki şarkıları listeler, heceler çizgiye gelince boşluk tuşuna basılır. "Şarkı ekle" ile oyunun içinde yeni şarkı hazırlanır, kayan satırları düzeltilir.
+`unity/Demo` deneme sahnesidir: Unity Hub'da "Add project from disk" ile eklenir, `Assets/Demo/Demo.unity` açılıp Play'e basılır. `songs/` altındaki şarkıları listeler, heceler çizgiye gelince boşluk tuşuna basılır. "Şarkı ekle" ile oyunun içinde yeni şarkı hazırlanır (mp3, wav ya da Vorbis ogg; Opus ogg Unity'de açılmaz), kayan satırları düzeltilir.
+
+Sözü olmayan şarkıda söz kutusu boş bırakılıp "Notalarla hazırla" denir. Notalar melodinin çizgisinde akar ve üstlerindeki harfle basılır: Kolay'da F ve J, Orta ve Zor'da D, F, J, K. Dört dakikalık şarkı hızlı bir ekran kartıyla bir dakikada, kartsız yaklaşık yedi dakikada hazırlanır. Akıcılığa derlenmiş oyunda bakılmalı; editör, bilgisayar başka işle doluyken takılır.
 
 ## Yeni dil
 

@@ -3,6 +3,7 @@
     "rootNamespace": "ProvaVoice.Demo.Tests",
     "references": [
         "ProvaVoice",
+        "ProvaVoice.Making",
         "ProvaVoice.Demo"
     ],
     "autoReferenced": false,

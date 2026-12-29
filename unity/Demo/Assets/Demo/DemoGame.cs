@@ -7,11 +7,12 @@ using static ProvaVoice.Demo.Drawing;
 
 namespace ProvaVoice.Demo
 {
-    /// <summary>Hazırlanan şarkıyı çalıp heceleri bastıran küçük deneme oyunu.</summary>
+    /// <summary>Hazırlanan şarkıyı çalıp hecelerini ya da notalarını bastıran küçük deneme oyunu.</summary>
     [RequireComponent(typeof(SongClock))]
     public sealed class DemoGame : MonoBehaviour
     {
-        const float LaneSpeed = 330, HitLine = 0.28f, Lead = 2;
+        internal const float HitLine = 0.28f;
+        const float LaneSpeed = 330, Lead = 2;
 
         [Tooltip("Şarkı klasörlerinin durduğu yer. Boşsa motorun kendi songs klasörü okunur.")]
         public string songsPath = "";
@@ -23,19 +24,26 @@ namespace ProvaVoice.Demo
         SongFolder song;
         AudioClip sound;
         Presses presses;
+        MelodyPlay melody;
         AddScreen add;
         FixScreen fix;
         Vector2 scroll;
         bool pressed, sliding, finished;
-        string problem = "";
+        string problem = "", level, verdict;
+        Press judged;
 
         string Root => songsPath != "" ? songsPath : Path.GetFullPath(Path.Combine(Application.dataPath, "../../../songs"));
 
         /// <summary>Oyuncunun eklediği şarkılar; yalnız bunlar oyunun içinde düzeltilir.</summary>
         static string Own => Path.Combine(Application.persistentDataPath, "songs");
 
+        bool Wordless => IsWordless(song.Map);
+        static bool IsWordless(SongMap map) => map.charts.Length > 0;
+
         void Awake()
         {
+            // Ekranlar yerlerini kendileri hesaplar; açık kalsaydı her olayda çizim iki kez koşardı.
+            useGUILayout = false;
             clock = GetComponent<SongClock>();
             clock.volume = PlayerPrefs.GetFloat("volume", clock.volume);
             sampler = gameObject.AddComponent<AudioSource>();
@@ -60,7 +68,7 @@ namespace ProvaVoice.Demo
             (add, fix) = (null, null);
             song = chosen;
             problem = "";
-            presses = null;
+            (presses, melody) = (null, null);
             try
             {
                 var loaded = await chosen.LoadSound(destroyCancellationToken);
@@ -70,7 +78,7 @@ namespace ProvaVoice.Demo
                     return;
                 }
                 sound = loaded;
-                if (toFix) fix = new FixScreen(chosen, sound, clock, tickers, Restart);
+                if (toFix && !Wordless) fix = new FixScreen(chosen, sound, clock, tickers, Restart);
                 else Restart();
             }
             catch (IOException error)
@@ -86,9 +94,12 @@ namespace ProvaVoice.Demo
         void Restart()
         {
             fix = null;
-            presses = new Presses(song.Map);
+            var chart = Wordless ? Presses.ChartOf(song.Map, PlayerPrefs.GetString("level", "medium")) : null;
+            level = chart?.level;
+            presses = chart != null ? new Presses(song.Map, chart) : new Presses(song.Map);
+            melody = chart != null ? new MelodyPlay(presses, chart.keys) : null;
             finished = pressed = false;
-            clock.Play(sound, Math.Min(0, song.Map.lines[0].start - Lead));
+            clock.Play(sound, Math.Min(0, presses.Start - Lead));
         }
 
         void Close()
@@ -96,7 +107,7 @@ namespace ProvaVoice.Demo
             clock.Pause();
             Unload();
             add?.Dispose();
-            (song, presses, add, fix) = (null, null, null, null);
+            (song, presses, melody, add, fix) = (null, null, null, null, null);
             ListSongs();
         }
 
@@ -111,7 +122,7 @@ namespace ProvaVoice.Demo
             fix?.Update();
             if (presses == null || song == null) return;
             presses.Update(clock.Now);
-            finished |= clock.Now > song.Map.lines[^1].end + 1.5;
+            finished |= clock.Now > presses.End + 1.5 || !clock.Playing;
         }
 
         void OnGUI()
@@ -139,6 +150,10 @@ namespace ProvaVoice.Demo
                 return;
             }
             else if (song == null) return;
+            else if (melody != null)
+            {
+                if (finished || !melody.ReadKeys(now, clock.Now)) return;
+            }
             else if (now.keyCode == KeyCode.Space && now.type == EventType.KeyDown) Press(true);
             else if (now.keyCode == KeyCode.Space && now.type == EventType.KeyUp) Press(false);
             else return;
@@ -217,7 +232,7 @@ namespace ProvaVoice.Demo
                 Fill(row, over ? Edge : Panel);
                 Write(new Rect(28, row.y, row.width - 160, row.height), songs[i].Map.title, 32, Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
                 Write(new Rect(row.width - 128, row.y, 100, row.height), Clock(songs[i].Map.duration), 26, Soft, TextAnchor.MiddleRight);
-                if (mine && Button(new Rect(row.width - 290, row.y + 16, 150, 54), "Düzelt", Ground, size: 22)) Open(songs[i], true);
+                if (mine && !IsWordless(songs[i].Map) && Button(new Rect(row.width - 290, row.y + 16, 150, 54), "Düzelt", Ground, size: 22)) Open(songs[i], true);
                 else if (GUI.Button(row, GUIContent.none, GUIStyle.none)) Open(songs[i]);
             }
             GUI.EndScrollView();
@@ -225,6 +240,11 @@ namespace ProvaVoice.Demo
 
         void DrawPlay(double now)
         {
+            if (melody != null)
+            {
+                if (!DrawLevels()) DrawVerdict(melody.Draw(now), now);
+                return;
+            }
             var lines = song.Map.lines;
             var current = Array.FindIndex(lines, line => line.end + 0.25 > now);
             if (current >= 0)
@@ -234,6 +254,29 @@ namespace ProvaVoice.Demo
             }
             DrawLane(now);
             DrawKey(now);
+        }
+
+        /// <summary>Zorluk düğmeleri; seçim değişince şarkıyı baştan başlatır ve true döner.</summary>
+        bool DrawLevels()
+        {
+            var place = new Rect(48, 96, 130, 52);
+            foreach (var chart in song.Map.charts)
+            {
+                var name = chart.level switch { "easy" => "Kolay", "medium" => "Orta", _ => "Zor" };
+                if (chart.level == level)
+                {
+                    Fill(place, Ink);
+                    Write(place, name, 24, Ground, TextAnchor.MiddleCenter, FontStyle.Bold);
+                }
+                else if (Button(place, name, Panel, size: 24))
+                {
+                    PlayerPrefs.SetString("level", chart.level);
+                    Restart();
+                    return true;
+                }
+                place.x += place.width + 4;
+            }
+            return false;
         }
 
         /// <summary>Satırı hece hece yazar; söylenen hece aydınlanır, altındaki çizgi hecenin süresi kadar dolar.</summary>
@@ -275,18 +318,14 @@ namespace ProvaVoice.Demo
             var hit = Wide * HitLine;
             foreach (var press in presses.All)
             {
-                var x = hit + (float)(press.Syllable.start - now) * LaneSpeed;
+                var x = hit + (float)(press.Start - now) * LaneSpeed;
                 if (x > Wide) break;
                 var length = Mathf.Max(10, (float)press.Syllable.Length * LaneSpeed - 6);
                 if (x + length < 0) continue;
                 var box = new Rect(x, press.Holds ? lane.y + 35 : lane.y + 50, length, press.Holds ? 80 : 50);
                 var color = press.Verdict == Verdict.Waiting ? press.Holds ? Soft : Dim : Tint(press, true);
                 Fill(box, new Color(color.r, color.g, color.b, press.Verdict == Verdict.Waiting ? 0.9f : 0.35f));
-                if (press.Held)
-                {
-                    var until = Math.Min(press.LetGo ?? now, press.Syllable.end) - press.Syllable.start;
-                    Fill(new Rect(x, box.y, Mathf.Clamp((float)until * LaneSpeed - 6, 0, length), box.height), Teal);
-                }
+                if (press.Held) Fill(new Rect(x, box.y, Mathf.Clamp((float)press.Filled(now) * LaneSpeed - 6, 0, length), box.height), Teal);
                 Fill(new Rect(x, box.y, 5, box.height), press.Verdict == Verdict.Waiting ? Ink : color);
             }
             Fill(new Rect(hit - 3, lane.y - 16, 6, lane.height + 32), Red);
@@ -300,24 +339,31 @@ namespace ProvaVoice.Demo
             var mouse = Event.current;
             if (mouse.type == EventType.MouseDown && key.Contains(mouse.mousePosition)) Press(true);
             if (mouse.rawType == EventType.MouseUp && !sliding) Press(false);
-            if (presses.Last is not { } last || now - last.Syllable.start > 1.2) return;
-            Write(new Rect(key.xMax + 50, key.y, 700, key.height), Say(last), 40, last.Verdict == Verdict.Missed ? Scan : last.Verdict == Verdict.Perfect ? Teal : Ink, TextAnchor.MiddleLeft, FontStyle.Bold);
+            DrawVerdict(new Rect(key.xMax + 50, key.y, 700, key.height), now);
+        }
+
+        void DrawVerdict(Rect place, double now)
+        {
+            if (presses.Last is not { } last || now - last.Start > 1.2) return;
+            if (last != judged) (judged, verdict) = (last, Say(last));
+            Write(place, verdict, 40, Tint(last, true), TextAnchor.MiddleLeft, FontStyle.Bold);
         }
 
         void DrawResult()
         {
-            Write(new Rect(0, 230, Wide, 90), $"{presses.All.Count} heceden {presses.All.Count - presses.Count(Verdict.Missed)} tanesine bastın", 56, Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
             var hits = presses.All.Where(press => press.Verdict is Verdict.Perfect or Verdict.Early or Verdict.Late).ToList();
+            Write(new Rect(0, 230, Wide, 90), $"{presses.All.Count} {(Wordless ? "notadan" : "heceden")} {hits.Count} tanesine {(Wordless ? "doğru " : "")}bastın", 56, Ink, TextAnchor.MiddleCenter, FontStyle.Bold);
             if (hits.Count > 0)
             {
                 var off = hits.Average(press => press.Off);
                 var habit = Math.Abs(off) < 0.015 ? "Basışların ortalaması tam yerinde" : $"Ortalama {Math.Abs(off):0.00} saniye {(off < 0 ? "erken" : "geç")} basıyorsun";
                 Write(new Rect(0, 330, Wide, 50), habit, 30, Soft);
             }
-            var boxes = new[] { (Verdict.Perfect, "Tam", Teal), (Verdict.Early, "Erken", Ink), (Verdict.Late, "Geç", Ink), (Verdict.Missed, "Kaçan", Scan) };
-            for (var i = 0; i < boxes.Length; i++)
+            var boxes = new List<(Verdict, string, Color)> { (Verdict.Perfect, "Tam", Teal), (Verdict.Early, "Erken", Ink), (Verdict.Late, "Geç", Ink), (Verdict.Missed, "Kaçan", Scan) };
+            if (Wordless) boxes.Insert(3, (Verdict.WrongKey, "Yanlış tuş", Scan));
+            for (var i = 0; i < boxes.Count; i++)
             {
-                var box = new Rect(Wide / 2 - 480 + i * 245, 450, 225, 180);
+                var box = new Rect(Wide / 2 - (boxes.Count * 245 - 20) / 2 + i * 245, 450, 225, 180);
                 Fill(box, Panel);
                 Write(new Rect(box.x, box.y + 24, box.width, 80), presses.Count(boxes[i].Item1).ToString(), 64, boxes[i].Item3, TextAnchor.MiddleCenter, FontStyle.Bold);
                 Write(new Rect(box.x, box.y + 112, box.width, 44), boxes[i].Item2, 28, Soft);
@@ -331,14 +377,15 @@ namespace ProvaVoice.Demo
             Verdict.Perfect => "Tam",
             Verdict.Early => $"{-press.Off:0.00} saniye erken",
             Verdict.Late => $"{press.Off:0.00} saniye geç",
+            Verdict.WrongKey => "Yanlış tuş",
             _ => "Kaçtı",
         };
 
-        static Color Tint(Press press, bool sung) => press.Verdict switch
+        internal static Color Tint(Press press, bool sung) => press.Verdict switch
         {
             Verdict.Perfect => Teal,
             Verdict.Early or Verdict.Late => Ink,
-            Verdict.Missed => Scan,
+            Verdict.Missed or Verdict.WrongKey => Scan,
             _ => sung ? Ink : Dim,
         };
 
