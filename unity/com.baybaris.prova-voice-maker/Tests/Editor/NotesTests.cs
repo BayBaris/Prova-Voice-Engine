@@ -128,6 +128,23 @@ namespace ProvaVoice.Making.Tests
         [Test]
         public void WeakStrikeLeavesNoHole() => CollectionAssert.AreEqual(new[] { 1.0, 2 }, Pressed(Sung(1), Sung(2), Struck(1.2, 0.2)));
 
+        /// <summary>Yarım vuruşların ikisinde güçlü, birinde zayıf melodi, dördüncüsünde yalnız bas olan şarkı.</summary>
+        [TestCase(1, 80, 120, 159)]
+        [TestCase(0, 80, 120, 140)]
+        public void CloseLevelsAreParted(double bass, int easy, int medium, int hard)
+        {
+            var beats = Enumerable.Range(0, 80).Select(i => Numbers.Round3(i * 0.6)).ToList();
+            var notes = beats.Select(Sung).Concat(beats.Select((at, i) =>
+            {
+                var note = Sung(Numbers.Round3(at + 0.3));
+                if (i % 4 == 2) note.Power = 0.35;
+                if (i % 4 == 3) (note.Source, note.Lead, note.Trust) = ("bass", false, 0.9);
+                return note;
+            })).OrderBy(note => note.Start).ToList();
+            var charts = Charts.Make(notes, beats, notes.Select(note => note.Source == "bass" ? bass : 1).ToArray());
+            CollectionAssert.AreEqual(new[] { easy, medium, hard }, charts.Select(chart => chart.Presses.Count));
+        }
+
         [TestCase(0)]
         [TestCase(37.5)]
         [TestCase(99.5)]

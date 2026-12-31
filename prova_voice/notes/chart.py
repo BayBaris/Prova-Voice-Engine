@@ -10,6 +10,12 @@ CLEAR = 0.25
 LOUD = 0.3
 AT_ONCE = 0.02
 REACH = 0.3
+SURE = 0.5
+# Zor, Orta'nın bu kadar katından az basış istiyorsa ikisi oynarken ayırt edilmiyor.
+APART = 1.4
+# Orta seyrelirken en az Kolay'ın bu kadar katı kalır.
+ABOVE_EASY = 1.15
+FAINT = (1.4, 1.2, 1.0)
 
 
 @dataclass(frozen=True)
@@ -40,15 +46,31 @@ def beat_place(at, beats):
     return 1.0 if near(0) or near(1) else 0.5 if near(0.5) else 0.0
 
 
-def make_chart(notes, beats, level, attacks):
-    """Basılacak yerler: hangi nota, hangi tuş, basılı tutma varsa ne zamana kadar; attacks, her notanın başındaki vuruşun belirginliğidir."""
+def make_charts(notes, beats, attacks):
+    """Üç zorluğun basışları, kolaydan zora. Zor Orta'ya fazla yakın çıkarsa Zor'a ara notalar eklenir, Orta'nın zayıf notaları çıkar."""
+    easy, medium, hard = (make_chart(notes, beats, level, attacks) for level in LEVELS)
+    size = lambda chart: len(chart["presses"])
+    if size(hard) < APART * size(medium):
+        hard = make_chart(notes, beats, LEVELS[2], attacks, full=True)
+        thinner = (make_chart(notes, beats, LEVELS[1], attacks, faint) for faint in FAINT)
+        medium = next((chart for chart in thinner if size(chart) >= ABOVE_EASY * size(easy)), medium)
+    return [easy, medium, hard]
+
+
+def make_chart(notes, beats, level, attacks, faint=0, full=False):
+    """Basılacak yerler: hangi nota, hangi tuş, basılı tutma varsa ne zamana kadar.
+
+    attacks her notanın başındaki vuruşun belirginliğidir; ağırlığı faint'i geçmeyen nota seçilmez, full ise boşluklara ara notalar eklenir.
+    """
     pace = float(np.median(np.diff(beats))) if len(beats) > 1 else 0.5
     gap = max(level.gap, level.beats * pace)
     weigh = lambda note: note["power"] + 0.8 * beat_place(note["start"], beats) + 0.4 * min(1.5, note["end"] - note["start"]) + 0.8 * note["trust"]
-    front = [i for i, note in enumerate(notes) if note["lead"] and note["melody"] and note["trust"] >= level.least]
-    picked = pick(front, notes, gap, weigh)
+    front = [i for i, note in enumerate(notes) if note["lead"] and note["melody"] and note["trust"] >= level.least and weigh(note) > faint]
+    picked = pick(front, notes, gap, lambda note: weigh(note) - faint)
     picked = fill_gaps(picked, notes, gap, weigh, level.fill * pace)
     picked = swap_unheard(picked, notes, gap, weigh, attacks)
+    if full:
+        picked = add_between(picked, notes, weigh, attacks)
     lanes = lay_out([notes[i] for i in picked], len(level.keys))
     presses = []
     for order, (i, lane) in enumerate(zip(picked, lanes)):
@@ -112,6 +134,16 @@ def swap_unheard(picked, notes, gap, weigh, attacks):
         if len(spare):
             kept[k] = int(max(spare, key=lambda j: weigh(notes[j]) + 0.5 * notes[j]["lead"] - 2 * abs(starts[j] - starts[i])))
     return kept
+
+
+def add_between(picked, notes, weigh, attacks):
+    """Ardışık basışların arasına, sığıyorsa, vuruşu net duyulan başka notaları koyar; tutulan notanın üstüne koymaz."""
+    clear = [i for i, note in enumerate(notes) if attacks[i] >= CLEAR and note["power"] > LOUD and note["trust"] >= SURE]
+    extra = []
+    for a, b in zip(picked, picked[1:]):
+        start = notes[a]["end"] if notes[a]["long"] else notes[a]["start"]
+        extra += pick([i for i in clear if start + SAME_KEY <= notes[i]["start"] <= notes[b]["start"] - SAME_KEY], notes, SAME_KEY, weigh)
+    return sorted({*picked, *extra}, key=lambda i: notes[i]["start"])
 
 
 def lay_out(notes, keys):

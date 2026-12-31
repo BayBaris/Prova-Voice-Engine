@@ -8,7 +8,10 @@ namespace ProvaVoice.Making
     sealed class Charts
     {
         public const double Long = 0.8;
-        const double Release = 0.12, SameKey = 0.2, Clear = 0.25, Loud = 0.3, AtOnce = 0.02, Reach = 0.3;
+        const double Release = 0.12, SameKey = 0.2, Clear = 0.25, Loud = 0.3, AtOnce = 0.02, Reach = 0.3, Sure = 0.5;
+        // Zor, Orta'nın Apart katından az basış istiyorsa ikisi oynarken ayırt edilmiyor; Orta da seyrelirken Kolay'ın AboveEasy katından aza inmez.
+        const double Apart = 1.4, AboveEasy = 1.15;
+        static readonly double[] faints = { 1.4, 1.2, 1 };
 
         sealed class Level
         {
@@ -35,18 +38,28 @@ namespace ProvaVoice.Making
             weights = notes.Select(note => note.Power + 0.8 * BeatPlace(note.Start, beats) + 0.4 * Math.Min(1.5, note.End - note.Start) + 0.8 * note.Trust).ToArray();
         }
 
-        /// <summary>Üç zorluğun basışları, kolaydan zora.</summary>
+        /// <summary>Üç zorluğun basışları, kolaydan zora. Zor Orta'ya fazla yakın çıkarsa Zor'a ara notalar eklenir, Orta'nın zayıf notaları çıkar.</summary>
         /// <param name="attacks">Her notanın başındaki vuruşun belirginliği.</param>
         public static List<MadeSong.Chart> Make(List<MadeSong.Note> notes, List<double> beats, double[] attacks)
         {
             var pace = beats.Count > 1 ? Numbers.Median(Numbers.Gaps(beats)) : 0.5;
-            return levels.Select(level => new Charts(notes, beats, attacks, Math.Max(level.Gap, level.Beats * pace)).Make(level, pace)).ToList();
+            MadeSong.Chart Of(Level level, double faint = 0, bool full = false) => new Charts(notes, beats, attacks, Math.Max(level.Gap, level.Beats * pace)).Make(level, pace, faint, full);
+            MadeSong.Chart easy = Of(levels[0]), medium = Of(levels[1]), hard = Of(levels[2]);
+            if (hard.Presses.Count < Apart * medium.Presses.Count)
+            {
+                hard = Of(levels[2], full: true);
+                medium = faints.Select(faint => Of(levels[1], faint)).FirstOrDefault(chart => chart.Presses.Count >= AboveEasy * easy.Presses.Count) ?? medium;
+            }
+            return new List<MadeSong.Chart> { easy, medium, hard };
         }
 
-        MadeSong.Chart Make(Level level, double pace)
+        /// <param name="faint">Ağırlığı bunu geçmeyen nota seçilmez.</param>
+        /// <param name="full">Basışların arasına ara notalar da eklenir.</param>
+        MadeSong.Chart Make(Level level, double pace, double faint, bool full)
         {
-            var front = Enumerable.Range(0, notes.Count).Where(i => notes[i].Lead && notes[i].Melody && notes[i].Trust >= level.Least).ToList();
-            var picked = SwapUnheard(FillGaps(Pick(front, gap), level.Fill * pace));
+            var front = Enumerable.Range(0, notes.Count).Where(i => notes[i].Lead && notes[i].Melody && notes[i].Trust >= level.Least && weights[i] > faint).ToList();
+            var picked = SwapUnheard(FillGaps(Pick(front, gap, faint), level.Fill * pace));
+            if (full) picked = AddBetween(picked);
             var lanes = LayOut(picked.Select(i => notes[i]).ToList(), level.Keys.Length);
             return new MadeSong.Chart
             {
@@ -71,7 +84,7 @@ namespace ProvaVoice.Making
         }
 
         /// <summary>Aralarında en az apart kalacak biçimde toplam ağırlığı en yüksek notaları seçer.</summary>
-        List<int> Pick(List<int> order, double apart)
+        List<int> Pick(List<int> order, double apart, double faint = 0)
         {
             var own = order.Select(i => starts[i]).ToArray();
             var best = new double[order.Count + 1];
@@ -79,7 +92,7 @@ namespace ProvaVoice.Making
             for (var k = 0; k < order.Count; k++)
             {
                 var free = Numbers.Place(own, own[k] - apart + 1e-6, true);
-                var with = weights[order[k]] + best[free];
+                var with = weights[order[k]] - faint + best[free];
                 took[k] = with > best[k] ? free : -1;
                 best[k + 1] = Math.Max(best[k], with);
             }
@@ -124,6 +137,20 @@ namespace ProvaVoice.Making
                 if (spare.Count > 0) kept[k] = Numbers.Best(spare, i => weights[i] + (notes[i].Lead ? 0.5 : 0) - 2 * Math.Abs(starts[i] - at));
             }
             return kept;
+        }
+
+        /// <summary>Ardışık basışların arasına, sığıyorsa, vuruşu net duyulan başka notaları koyar; tutulan notanın üstüne koymaz.</summary>
+        List<int> AddBetween(List<int> picked)
+        {
+            var clear = Enumerable.Range(0, notes.Count).Where(i => attacks[i] >= Clear && notes[i].Power > Loud && notes[i].Trust >= Sure).ToList();
+            var made = new List<int>(picked);
+            for (var k = 0; k + 1 < picked.Count; k++)
+            {
+                var before = notes[picked[k]];
+                double first = (before.Long ? before.End : before.Start) + SameKey, last = starts[picked[k + 1]] - SameKey;
+                made.AddRange(Pick(clear.Where(i => starts[i] >= first && starts[i] <= last).ToList(), SameKey));
+            }
+            return made.Distinct().OrderBy(i => starts[i]).ThenBy(i => i).ToList();
         }
 
         /// <summary>Tuşları melodinin yönüne göre dağıtır: ses çıkarsa sağa, inerse sola; hızlı yinelemeyi aynı parmağa vermez.</summary>

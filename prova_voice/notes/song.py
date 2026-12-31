@@ -72,7 +72,7 @@ def find_song(stems, name="", title="", artist=""):
         "sections": [{"start": round(one["start"], 3), "end": round(after, 3), "kind": one["kind"]} for one, after in zip(sections, [two["start"] for two in sections[1:]] + [length])],
         "leads": [{"start": round(one["start"], 3), "end": round(one["end"], 3), "source": one["source"]} for one in leads],
         "lines": [], "notes": notes,
-        "charts": [chart.make_chart(notes, beats, level, attacks) for level in chart.LEVELS],
+        "charts": chart.make_charts(notes, beats, attacks),
     }
 
 

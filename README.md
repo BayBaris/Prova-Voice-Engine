@@ -84,6 +84,7 @@ Sözsüz şarkıda:
 3. Aynı anda çalınanlar tek basış olur; üstte kalan belirgin ses melodi, altta kalan eşliktir.
 4. Vuruşlar girişlerden ve notalardan aranır, hızlanan şarkı izlenir. Ölçü başı akorun ve basın değiştiği vuruştur.
 5. Bölümler; akoru, tınısı, ses düzeyi ve çalma sıklığı benzeyen ölçülerden çıkar.
+6. Üç zorluğun basışları öndeki sesin melodisinden seçilir. Zor'un basışı Orta'nınkinin 1,4 katını bulmuyorsa Zor'a aralardaki net duyulan notalar eklenir, Orta'nın zayıf ara notaları çıkar; Orta bu sırada Kolay'ın 1,15 katının altına inmez.
 
 ## Şarkı klasörü
 

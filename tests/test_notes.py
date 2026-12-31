@@ -94,6 +94,48 @@ def struck(start, **traits):
     return sung(start, pitch=40, trust=1.0, source="drums", lead=False, **traits)
 
 
+class ApartTest(unittest.TestCase):
+    beats = list(np.arange(0, 48, 0.6))
+
+    def close(self):
+        """Orta ile Zor'u aynı çıkan şarkı: yarım vuruşların ikisinde güçlü, birinde zayıf melodi, dördüncüsünde yalnız bas var."""
+        halves = ({}, {}, {"power": 0.35}, {"source": "bass", "lead": False, "trust": 0.9})
+        notes = [sung(at, end=at + 0.1) for at in self.beats] + [sung(round(at + 0.3, 3), end=at + 0.4, **halves[i % 4]) for i, at in enumerate(self.beats)]
+        return sorted(notes, key=lambda note: note["start"])
+
+    def sizes(self, charts):
+        return tuple(len(one["presses"]) for one in charts)
+
+    def testCloseLevelsAreParted(self):
+        notes = self.close()
+        self.assertEqual(self.sizes(chart.make_chart(notes, self.beats, level, [1.0] * 160) for level in chart.LEVELS), (80, 140, 140))
+        self.assertEqual(self.sizes(chart.make_charts(notes, self.beats, [1.0] * 160)), (80, 120, 159))
+
+    def testUnclearNotesAreNotAdded(self):
+        notes = self.close()
+        attacks = [0.0 if note["source"] == "bass" else 1.0 for note in notes]
+        self.assertEqual(self.sizes(chart.make_charts(notes, self.beats, attacks)), (80, 120, 140))
+
+    def testMediumStaysAboveEasy(self):
+        for seed in range(12):
+            notes, rng = tune(seed), np.random.default_rng(seed)
+            for note in notes:
+                note["start"] = round(round(note["start"] / 0.25) * 0.25, 3)
+            notes = list({note["start"]: note for note in notes}.values())
+            attacks = rng.random(len(notes))
+            before = [chart.make_chart(notes, list(np.arange(0, 120, PACE)), level, attacks) for level in chart.LEVELS]
+            easy, medium, _ = self.sizes(chart.make_charts(notes, list(np.arange(0, 120, PACE)), attacks))
+            self.assertGreaterEqual(medium, min(chart.ABOVE_EASY * easy, self.sizes(before)[1]))
+
+    def testPartedLevelsStay(self):
+        beats = list(np.arange(0, 120, PACE))
+        for seed in range(12):
+            notes, attacks = tune(seed), np.random.default_rng(seed).random(240)
+            before = [chart.make_chart(notes, beats, level, attacks) for level in chart.LEVELS]
+            if len(before[2]["presses"]) >= chart.APART * len(before[1]["presses"]):
+                self.assertEqual(chart.make_charts(notes, beats, attacks), before)
+
+
 class UnheardTest(unittest.TestCase):
     def pressed(self, *notes):
         """Kaynağı davul olan ya da net başlayan notaların vuruşu duyulur; basılan notaların başlangıçları."""
