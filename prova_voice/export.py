@@ -1,7 +1,9 @@
 import hashlib
 import io
+import shutil
 import urllib.request
 import zipfile
+from pathlib import Path
 
 import numpy as np
 import onnx
@@ -14,6 +16,7 @@ from .letters import CHUNK, EDGE, load_model
 from .notes.hearing import LEAST, ROUNDS, SPARSE, tone_shapes
 
 OPSET = 17
+LICENSES = Path(__file__).parents[1] / "unity/com.baybaris.prova-voice-maker/Licenses"
 SMALL = 2000
 FRAMES = 1024
 # Türkçe model 8 bitte sonucu değiştirmiyor; İngilizcesi kelime kaçırdığı için 16 bit kalır.
@@ -44,6 +47,9 @@ def export_models(folder, fission=None, tell=print):
     if absent and not fission:
         raise ValueError(f"{' ve '.join(absent)} yok: Stem Fission'ın stem_fission paketini ve v1-Small ağırlıklarını bir klasöre koyup --fission ile ver")
     folder.mkdir(parents=True, exist_ok=True)
+    (folder / "licenses").mkdir(exist_ok=True)
+    for text in LICENSES.glob("*.txt"):
+        shutil.copyfile(text, folder / "licenses" / text.name)
     # Dikkat katmanının hızlı yolu ONNX'e çevrilemiyor.
     torch.backends.mha.set_fastpath_enabled(False)
     if fission:

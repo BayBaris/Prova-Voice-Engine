@@ -54,4 +54,4 @@ Ekran kartı DirectML ile kullanılır, bu yüzden markası fark etmez; yalnız 
 
 ## Lisanslar
 
-Şarkıyı ayıran Stem Fission Small'un kodu ve ağırlıkları MIT lisanslıdır (Meta Platforms); dinleyen yarısı, yine MIT lisanslı PupuM2D'den türemiştir. Oyunla dağıtırken deposundaki `LICENSE` ve `LICENSE_PupuM2D` metinleri de verilir. Modelin hangi kayıtlarla eğitildiği ve onların lisansı açıklanmamıştır. Türkçe harf modeli (`mpoyraz/wav2vec2-xls-r-300m-cv7-turkish`) CC BY 4.0'dır, adı anılır.
+Şarkıyı ayıran Stem Fission Small'un kodu ve ağırlıkları MIT lisanslıdır (Meta Platforms); dinleyen yarısı, yine MIT lisanslı PupuM2D'den türemiştir. İkisinin metni [Licenses](Licenses/models.txt) klasöründedir; `models` komutu onları modellerin yanındaki `licenses` klasörüne de koyar, oyunla birlikte orada kalmalıdır. Modelin hangi kayıtlarla eğitildiği ve onların lisansı açıklanmamıştır. Türkçe harf modeli (`mpoyraz/wav2vec2-xls-r-300m-cv7-turkish`) CC BY 4.0'dır, adı anılır.

@@ -1,0 +1,2 @@
+stem-fission.txt: hear.onnx ve split.onnx (Stem Fission Small, Meta Platforms, https://github.com/facebookresearch/stem-fission)
+pupu-m2d.txt: hear.onnx (dinleyen model PupuM2D'den türemiştir)
