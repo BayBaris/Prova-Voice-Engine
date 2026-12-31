@@ -36,14 +36,17 @@ namespace ProvaVoice.Making
         }
 
         /// <summary>Her karenin tayfını verir; kareler eş zamanlı ve sırasız gelir.</summary>
-        public static void Walk(float[] sound, int size, int hop, Action<int, double[], double[]> hear)
+        public static void Walk(float[] sound, int size, int hop, Action<int, double[], double[]> hear) => Walk(sound, size, hop, size / 2, sound.Length / hop + 1, hear);
+
+        /// <param name="lead">İlk karenin, sesin başından kaç örnek önce başladığı.</param>
+        public static void Walk(float[] sound, int size, int hop, int lead, int frames, Action<int, double[], double[]> hear)
         {
             var window = Fourier.Hann(size);
             var fourier = new Fourier(size);
-            Parallel.For(0, sound.Length / hop + 1, () => (new double[size], new double[size]), (frame, _, room) =>
+            Parallel.For(0, frames, () => (new double[size], new double[size]), (frame, _, room) =>
             {
                 var (real, imaginary) = room;
-                var start = frame * hop - size / 2;
+                var start = frame * hop - lead;
                 for (var i = 0; i < size; i++)
                 {
                     var at = start + i;
@@ -65,7 +68,8 @@ namespace ProvaVoice.Making
             return top;
         }
 
-        static (double[][], int[]) Filters(int rate, int size, int bands, double low, double high)
+        /// <summary>Her bandın, First sırasından başlayan perdelere verdiği ağırlık.</summary>
+        public static (double[][] Weights, int[] First) Filters(int rate, int size, int bands, double low, double high)
         {
             var edges = new double[bands + 2];
             for (var i = 0; i < edges.Length; i++) edges[i] = ToHertz(ToMel(low) + (ToMel(high) - ToMel(low)) * i / (bands + 1));

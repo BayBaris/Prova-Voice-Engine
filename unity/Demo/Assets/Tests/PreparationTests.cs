@@ -1,19 +1,20 @@
 using System.IO;
 using System.Linq;
+using System.Threading;
 using NUnit.Framework;
 using ProvaVoice.Making;
+using UnityEngine;
 
 namespace ProvaVoice.Demo.Tests
 {
     public class PreparationTests
     {
-        [TestCase(false, MakingStep.Vocals, 1, "Vokal ayrılıyor")]
-        [TestCase(false, MakingStep.Bass, 3, "Bas ayrılıyor")]
-        [TestCase(false, MakingStep.Notes, 4, "Notalar bulunuyor")]
-        [TestCase(true, MakingStep.Drums, 2, "Davul ayrılıyor")]
-        [TestCase(true, MakingStep.Letters, 3, "Harfler dinleniyor")]
-        [TestCase(true, MakingStep.Placing, 4, "Heceler yerleştiriliyor")]
-        public void StepsAreCountedInOrder(bool worded, MakingStep step, int place, string name) => Assert.That(Preparation.At(worded, step), Is.EqualTo((place, 4, name)));
+        [TestCase(false, MakingStep.Stems, 1, 2, "Sesler ayrılıyor")]
+        [TestCase(false, MakingStep.Notes, 2, 2, "Notalar bulunuyor")]
+        [TestCase(true, MakingStep.Stems, 1, 3, "Sesler ayrılıyor")]
+        [TestCase(true, MakingStep.Letters, 2, 3, "Harfler dinleniyor")]
+        [TestCase(true, MakingStep.Placing, 3, 3, "Heceler yerleştiriliyor")]
+        public void StepsAreCountedInOrder(bool worded, MakingStep step, int place, int count, string name) => Assert.That(Preparation.At(worded, step), Is.EqualTo((place, count, name)));
 
         [TestCase("", "Şarkı", "Söyleyen", "", true)]
         [TestCase(" \n", "Şarkı", "Söyleyen", "", true)]
@@ -32,6 +33,13 @@ namespace ProvaVoice.Demo.Tests
             Assert.That(Preparation.GoesOn(Answer.Absent, "la la"), Is.False);
         }
 
+        [TestCase(WorkDevice.Undecided, CardProblem.None, "Ekran kartına bakılıyor.")]
+        [TestCase(WorkDevice.Card, CardProblem.None, "Ekran kartın yalnız bu şarkı hazırlanırken çalışır")]
+        [TestCase(WorkDevice.Processor, CardProblem.NoCard, "Uygun ekran kartı bulunamadı, işlemciyle sürüyor. Daha uzun sürecek")]
+        [TestCase(WorkDevice.Processor, CardProblem.LowMemory, "Ekran kartının belleği yetmedi, işlemciyle sürüyor. Daha uzun sürecek")]
+        [TestCase(WorkDevice.Processor, CardProblem.Fault, "Ekran kartı hata verdi, işlemciyle sürüyor. Daha uzun sürecek")]
+        public void SlowerWorkIsExplained(WorkDevice device, CardProblem problem, string start) => Assert.That(Preparation.Pace(new WorkPlace(device, problem)), Does.StartWith(start));
+
         [Test]
         public void MissingModelsAreNamed()
         {
@@ -39,15 +47,27 @@ namespace ProvaVoice.Demo.Tests
             Directory.CreateDirectory(folder);
             try
             {
-                foreach (var name in new[] { "vocals", "drums", "tr" }) File.WriteAllText(Path.Combine(folder, name + ".onnx"), "");
+                foreach (var name in new[] { "hear", "split", "tr" }) File.WriteAllText(Path.Combine(folder, name + ".onnx"), "");
                 Assert.That(Preparation.Missing(folder, SongMaker.ModelsFor(Language.Turkish)), Is.Empty);
                 Assert.That(Preparation.Missing(folder, SongMaker.ModelsFor(Language.English)), Does.Contain("eksik: en.onnx."));
-                Assert.That(Preparation.Missing(folder, SongMaker.ModelsFor(null)), Does.Contain("eksik: bass.onnx ve pitches.onnx."));
+                Assert.That(Preparation.Missing(folder, SongMaker.ModelsFor(null)), Does.Contain("eksik: pitches.onnx."));
             }
             finally
             {
                 Directory.Delete(folder, true);
             }
+        }
+
+        [Test]
+        public void RealModelRuns()
+        {
+            var folder = Path.Combine(Application.streamingAssetsPath, "ProvaVoice");
+            if (!File.Exists(Path.Combine(folder, "pitches.onnx"))) Assert.Ignore("Motorun modelleri hazırlanmamış.");
+            using var models = new OnnxModels(folder);
+            var heard = models.Run("pitches", CancellationToken.None, ("seen", new float[264 * 1024], new[] { 264, 1024 }));
+            Assert.That(heard[0].Length, Is.EqualTo(71 * 1024));
+            Assert.That(models.Place.Device, Is.Not.EqualTo(WorkDevice.Undecided));
+            Debug.Log($"{models.Place.Device} {models.Place.Problem}");
         }
     }
 }

@@ -4,6 +4,7 @@
     "references": [
         "ProvaVoice",
         "ProvaVoice.Making",
+        "ProvaVoice.Making.Onnx",
         "ProvaVoice.Demo"
     ],
     "autoReferenced": false,

@@ -12,8 +12,8 @@ namespace ProvaVoice.Demo
     static class Preparation
     {
         static readonly (MakingStep Step, string Name)[]
-            sung = { (MakingStep.Vocals, "Vokal ayrılıyor"), (MakingStep.Drums, "Davul ayrılıyor"), (MakingStep.Letters, "Harfler dinleniyor"), (MakingStep.Placing, "Heceler yerleştiriliyor") },
-            wordless = { (MakingStep.Vocals, "Vokal ayrılıyor"), (MakingStep.Drums, "Davul ayrılıyor"), (MakingStep.Bass, "Bas ayrılıyor"), (MakingStep.Notes, "Notalar bulunuyor") };
+            sung = { (MakingStep.Stems, "Sesler ayrılıyor"), (MakingStep.Letters, "Harfler dinleniyor"), (MakingStep.Placing, "Heceler yerleştiriliyor") },
+            wordless = { (MakingStep.Stems, "Sesler ayrılıyor"), (MakingStep.Notes, "Notalar bulunuyor") };
 
         public static bool Worded(string lyrics) => lyrics.Trim() != "";
         public static bool Named(string title, string artist) => title.Trim() != "" && artist.Trim() != "";
@@ -34,6 +34,20 @@ namespace ProvaVoice.Demo
             var place = Array.FindIndex(steps, each => each.Step == step);
             return (place + 1, steps.Length, steps[place].Name);
         }
+
+        /// <summary>İşin nerede yapıldığı ve ne kadar süreceği.</summary>
+        public static string Pace(WorkPlace place) => place.Device switch
+        {
+            WorkDevice.Undecided => "Ekran kartına bakılıyor.",
+            WorkDevice.Card => "Ekran kartın yalnız bu şarkı hazırlanırken çalışır, bitince durur. Hızlı bir kartta yaklaşık bir dakika sürer.",
+            _ => place.Problem switch
+            {
+                CardProblem.NoCard => "Uygun ekran kartı bulunamadı, işlemciyle sürüyor.",
+                CardProblem.LowMemory => "Ekran kartının belleği yetmedi, işlemciyle sürüyor.",
+                CardProblem.Fault => "Ekran kartı hata verdi, işlemciyle sürüyor.",
+                _ => "İşlemciyle sürüyor.",
+            } + " Daha uzun sürecek, dört dakikalık şarkıda 20 dakikayı bulabilir.",
+        };
 
         /// <summary>Eksik modelleri adıyla söyler; hepsi yerindeyse boş döner.</summary>
         public static string Missing(string folder, string[] needed)

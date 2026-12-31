@@ -2,7 +2,8 @@
     "name": "ProvaVoice.Making.Tests",
     "rootNamespace": "ProvaVoice.Making.Tests",
     "references": [
-        "ProvaVoice.Making"
+        "ProvaVoice.Making",
+        "ProvaVoice.Making.Onnx"
     ],
     "autoReferenced": false,
     "includePlatforms": [

@@ -7,43 +7,51 @@ namespace ProvaVoice.Making.Tests
 {
     public sealed class SoundTests
     {
-        /// <summary>Duyduğunu, istenirse dalga istenirse tayf olarak, olduğu gibi geri veren model.</summary>
-        sealed class Echo : IModels
-        {
-            readonly bool asSpectrum;
-
-            public Echo(bool asSpectrum) => this.asSpectrum = asSpectrum;
-
-            public float[][] Run(string model, params (string Name, float[] Values, int[] Shape)[] inputs)
-            {
-                float[] wave = inputs[0].Values, spectrum = inputs[1].Values;
-                return asSpectrum ? new[] { spectrum, new float[wave.Length] } : new[] { new float[spectrum.Length], wave };
-            }
-
-            public void Release(string model) { }
-            public void Dispose() { }
-        }
+        /// <summary>Özgün modelin 1000 Hz'lik bir seste kimi bantlara verdiği değerler.</summary>
+        static readonly (int Band, double Value)[] listened = { (0, -3.667), (31, -0.7759), (36, 2.2913), (37, 2.5387), (38, 2.0287), (43, -1.0957), (127, -3.667) };
 
         static float[] Tone(int length, int rate, double pitch, double loud = 0.3) => Enumerable.Range(0, length).Select(i => (float)(loud * Math.Sin(2 * Math.PI * pitch * i / rate))).ToArray();
 
         static double Away(float[] a, float[] b, int edge = 0) => Enumerable.Range(edge, a.Length - 2 * edge).Max(i => Math.Abs(a[i] - b[i]));
 
-        [TestCase(false, 300000)]
-        [TestCase(true, 300000)]
-        [TestCase(true, 700000)]
-        public void PiecesJoinWithoutSeams(bool asSpectrum, int length)
+        static float[] Middle(float[][] sides) => sides[0].Zip(sides[1], (a, b) => (a + b) / 2).ToArray();
+
+        [TestCase(1000)]
+        [TestCase(200000)]
+        [TestCase(700000)]
+        public void PiecesJoinWithoutSeams(int length)
         {
             var sides = new[] { Tone(length, 44100, 440), Tone(length, 44100, 97, 0.1) };
-            var made = new Separation(new Echo(asSpectrum)).Take("vocals", sides, 9000, null, CancellationToken.None);
-            Assert.Less(Away(sides[0], made[0]), 1e-3);
-            Assert.Less(Away(sides[1], made[1]), 1e-3);
+            var made = new Separation(new StillModels(0.2f, 1, 0.5f, 0.1f)).Take(sides, new[] { Separation.Bass, Separation.Vocals, Separation.Drums, Separation.Other }, null, CancellationToken.None);
+            var mix = Middle(sides);
+            foreach (var (share, sound) in new[] { 0.5f, 0.2f, 1, 0.1f }.Zip(made, (share, sound) => (share, sound))) Assert.Less(Away(mix.Select(value => value * share).ToArray(), sound), 1e-4);
+        }
+
+        [Test]
+        public void MasksTurnThePhase()
+        {
+            var sides = new[] { Tone(8 * 44100, 44100, 441), new float[8 * 44100] };
+            var spectrum = Separation.ToSpectrum(sides);
+            var masks = StillModels.Heard("split", 0, 0, 0, 0)[0];
+            for (int i = 14 * 801 * 1025, last = i + 801 * 1025; i < last; i++) masks[i] = 1;
+            var turned = Enumerable.Range(0, 8 * 44100).Select(i => (float)(0.15 * Math.Cos(2 * Math.PI * 441 * i / 44100))).ToArray();
+            Assert.Less(Away(turned, Separation.FromSpectrum(masks, Separation.Vocals, spectrum), 4096), 1e-4);
+        }
+
+        [Test]
+        public void ListenerHearsTheTone()
+        {
+            var tone = Tone(8 * 44100, 44100, 1000);
+            var mel = Separation.ToMel(new[] { tone, tone });
+            Assert.AreEqual(800 * 128, mel.Length);
+            foreach (var (band, value) in listened) Assert.AreEqual(value, mel[400 * 128 + band], 1e-3, band.ToString());
         }
 
         [Test]
         public void CancelStopsTheWork()
         {
             var sides = new[] { Tone(1000, 44100, 440), Tone(1000, 44100, 440) };
-            Assert.Throws<OperationCanceledException>(() => new Separation(new Echo(false)).Take("vocals", sides, 0, null, new CancellationToken(true)));
+            Assert.Throws<OperationCanceledException>(() => new Separation(new StillModels(1, 1, 1, 1)).Take(sides, new[] { Separation.Vocals }, null, new CancellationToken(true)));
         }
 
         [Test]

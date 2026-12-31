@@ -1,7 +1,6 @@
 import hashlib
 import io
 import urllib.request
-import warnings
 import zipfile
 
 import numpy as np
@@ -9,6 +8,7 @@ import onnx
 import torch
 from onnx import TensorProto, helper, numpy_helper
 
+from .fission import as_bytes, export_separation, trace
 from .languages import LANGUAGES
 from .letters import CHUNK, EDGE, load_model
 from .notes.hearing import LEAST, ROUNDS, SPARSE, tone_shapes
@@ -35,37 +35,19 @@ class Letters(torch.nn.Module):
         return torch.log_softmax(self.model(sound)[0], -1)
 
 
-class Stem(torch.nn.Module):
-    """Ses ayırma modelinin, Fourier dönüşümü dışarıda kalan ve tek sesi veren hâli."""
+def export_models(folder, fission=None, tell=print):
+    """Oyunun içinde çalışan motorun modellerini klasöre yazar: ses ayırmanın iki parçası, dillerin harfleri ve perdeler.
 
-    def __init__(self, model, place):
-        super().__init__()
-        self.model, self.place = model, place
-
-    def forward(self, mix, mag):
-        kept = []
-        self.model._spec = lambda sound: sound
-        self.model._magnitude = lambda _: mag
-        self.model._mask = lambda _, spec: kept.append(spec) or spec
-        self.model._ispec = lambda *_: torch.zeros(1)
-        wave = self.model(mix)
-        return kept[0][:, self.place], wave[:, self.place]
-
-
-def export_models(folder, tell=print):
-    """Oyunun içinde çalışan motorun modellerini klasöre yazar: üç ses ayırma, dillerin harfleri ve perdeler."""
-    from demucs.pretrained import get_model
+    fission, Stem Fission'ın kodunu ve ağırlıklarını taşıyan klasördür; verilmezse klasörde duran ses ayırma modelleri kalır.
+    """
+    absent = [name for name in ("hear.onnx", "split.onnx") if not (folder / name).exists()]
+    if absent and not fission:
+        raise ValueError(f"{' ve '.join(absent)} yok: Stem Fission'ın stem_fission paketini ve v1-Small ağırlıklarını bir klasöre koyup --fission ile ver")
     folder.mkdir(parents=True, exist_ok=True)
     # Dikkat katmanının hızlı yolu ONNX'e çevrilemiyor.
     torch.backends.mha.set_fastpath_enabled(False)
-    bag = get_model("htdemucs_ft")
-    for name in ("vocals", "drums", "bass"):
-        tell(f"{name}.onnx yazılıyor")
-        place = bag.sources.index(name)
-        model = bag.models[place].eval()
-        mix = torch.zeros(1, 2, int(model.segment * model.samplerate))
-        mag = model._magnitude(model._spec(mix))
-        write(Stem(model, place), (mix, mag), ("mix", "mag"), ("spec", "wave"), folder / f"{name}.onnx")
+    if fission:
+        export_separation(fission, folder, OPSET, tell)
     for code, language in LANGUAGES.items():
         tell(f"{code}.onnx yazılıyor")
         write(Letters(load_model(language)[0]).eval(), (torch.zeros(1, CHUNK + 2 * EDGE),), ("sound",), ("letters",), folder / f"{code}.onnx", code in TIGHT)
@@ -93,11 +75,8 @@ def pitch_model():
 
 
 def write(model, inputs, names, outputs, path, tight=False):
-    room = io.BytesIO()
-    with warnings.catch_warnings(), torch.no_grad():
-        warnings.simplefilter("ignore")
-        torch.onnx.export(model, inputs, room, input_names=list(names), output_names=list(outputs), opset_version=OPSET, dynamo=False)
-    onnx.save(shrink(onnx.load_model_from_string(room.getvalue()), tight), path)
+    with torch.no_grad():
+        onnx.save(shrink(trace(model, inputs, list(names), list(outputs), OPSET), tight), path)
 
 
 def shrink(model, tight):
@@ -112,10 +91,9 @@ def shrink(model, tight):
             continue
         values = numpy_helper.to_array(weight)
         if tight and name in matrices and values.ndim == 2:
-            scale = np.maximum(np.abs(values).max(axis=0), 1e-9) / 127
-            kept += [numpy_helper.from_array(np.clip(np.rint(values / scale), -127, 127).astype(np.int8), name + "_q"),
-                     numpy_helper.from_array(scale.astype(np.float32), name + "_s"), numpy_helper.from_array(np.zeros(len(scale), np.int8), name + "_z")]
-            opening.append(helper.make_node("DequantizeLinear", [name + "_q", name + "_s", name + "_z"], [name], axis=1))
+            weights, node = as_bytes(values, name, name)
+            kept += weights
+            opening.append(node)
         else:
             kept.append(numpy_helper.from_array(values.astype(np.float16), name + "_h"))
             opening.append(helper.make_node("Cast", [name + "_h"], [name], to=TensorProto.FLOAT))

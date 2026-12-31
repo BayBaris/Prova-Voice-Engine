@@ -23,7 +23,7 @@ namespace ProvaVoice.Making
                 var mean = heard.Average(value => (double)value);
                 var spread = Math.Sqrt(heard.Sum(value => (value - mean) * (value - mean)) / (heard.Length - 1)) + 1e-5;
                 for (var i = 0; i < heard.Length; i++) heard[i] = (float)((heard[i] - mean) / spread);
-                var output = models.Run(model, ("sound", heard, new[] { 1, heard.Length }))[0];
+                var output = models.Run(model, cancel, ("sound", heard, new[] { 1, heard.Length }))[0];
                 var width = output.Length / ((heard.Length - 80) / Step);
                 for (var i = 0; i < Chunk / Step; i++) made[piece * (Chunk / Step) + i] = columns.Select(column => output[(Edge / Step + i) * width + column]).ToArray();
                 progress?.Invoke((piece + 1f) / pieces);

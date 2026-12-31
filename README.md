@@ -68,7 +68,7 @@ Ekranda söz kutusunu boş bırakmak aynı işi yapar. Ekran, notaların başın
 
 Motorun yapısı [docs/engine-structure.html](docs/engine-structure.html), şarkının oyuna giriş yolu [docs/song-to-game.html](docs/song-to-game.html) dosyasında çizili.
 
-1. Demucs, vokali ve davulu şarkıdan ayırır.
+1. Demucs, vokali ve davulu şarkıdan ayırır; oyunun içinde bu işi Stem Fission yapar.
 2. Dilin wav2vec2 modeli, vokalin her 20 ms'sinde hangi harfin duyulduğunu olasılık olarak verir.
 3. Söz zamansızsa satır başları, bütün söz tek seferde şarkıya dizilerek bulunur.
 4. Sözlerin harfleri, sıraları bozulmadan bu olasılıklara en iyi uyan yere dizilir.
@@ -79,7 +79,7 @@ Motorun yapısı [docs/engine-structure.html](docs/engine-structure.html), şark
 
 Sözsüz şarkıda:
 
-1. Demucs davulu, bası ve vokali ayırır; geri kalan her şey tek ses sayılır. Vokal kanalı öne çıkmıyorsa orada bir çalgının kırıntısı vardır, geri kalana katılır.
+1. Demucs (oyunun içinde Stem Fission) davulu, bası ve vokali ayırır; geri kalan her şey tek ses sayılır. Vokal kanalı öne çıkmıyorsa orada bir çalgının kırıntısı vardır, geri kalana katılır.
 2. Her seste 71 perdenin gücü hazır ses kalıplarıyla ölçülür, yükselen perde yeni notadır. Notanın başı sesteki ani girişe oturur, vuruşa çekilmez.
 3. Aynı anda çalınanlar tek basış olur; üstte kalan belirgin ses melodi, altta kalan eşliktir.
 4. Vuruşlar girişlerden ve notalardan aranır, hızlanan şarkı izlenir. Ölçü başı akorun ve basın değiştiği vuruştur.
@@ -186,15 +186,17 @@ Oyun motorunun içe aktarırken yaptığı sıkıştırma bu dosyanın dışınd
 
 `unity/com.baybaris.prova-voice` haritayı okuyan, şarkıyı çalan ve kulağa gelen saniyeyi veren küçük bir pakettir; oyuna yapay zekâ taşımaz. Kurulumu ve örneği [kendi README'sinde](unity/com.baybaris.prova-voice/README.md) durur.
 
-`unity/com.baybaris.prova-voice-maker` motorun oyunun içinde çalışan hâlidir: oyuncu kendi müzik dosyasını ve varsa sözünü verir, harita oyuncunun bilgisayarında çıkar. Modelleri ve kitaplıkları büyük olduğu için depoda durmaz, bir kez hazırlanır (yaklaşık 800 MB):
+`unity/com.baybaris.prova-voice-maker` motorun oyunun içinde çalışan hâlidir: oyuncu kendi müzik dosyasını ve varsa sözünü verir, harita oyuncunun bilgisayarında çıkar. Modelleri ve kitaplıkları büyük olduğu için depoda durmaz, bir kez hazırlanır (yaklaşık 1,1 GB):
 
 ```powershell
-uv run --extra models prova-voice models
+uv run --extra models prova-voice models --fission "stem-fission"
 ```
+
+`--fission`, oyunun içinde şarkıyı ayıran Stem Fission'ın kodunu ve ağırlıklarını taşıyan klasördür; nereden alınacağı [paketin README'sinde](unity/com.baybaris.prova-voice-maker/README.md) yazar. Bu araç ise Demucs ile ayırdığı için aynı şarkının iki haritası birebir aynı çıkmaz.
 
 `unity/Demo` deneme sahnesidir: Unity Hub'da "Add project from disk" ile eklenir, `Assets/Demo/Demo.unity` açılıp Play'e basılır. `songs/` altındaki şarkıları listeler, heceler çizgiye gelince boşluk tuşuna basılır. "Şarkı ekle" ile oyunun içinde yeni şarkı hazırlanır (mp3, wav ya da Vorbis ogg; Opus ogg Unity'de açılmaz), kayan satırları düzeltilir.
 
-Sözü olmayan şarkıda söz kutusu boş bırakılıp "Notalarla hazırla" denir. Notalar melodinin çizgisinde akar ve üstlerindeki harfle basılır: Kolay'da F ve J, Orta ve Zor'da D, F, J, K. Dört dakikalık şarkı hızlı bir ekran kartıyla bir dakikada, kartsız yaklaşık yedi dakikada hazırlanır. Akıcılığa derlenmiş oyunda bakılmalı; editör, bilgisayar başka işle doluyken takılır.
+Sözü olmayan şarkıda söz kutusu boş bırakılıp "Notalarla hazırla" denir. Notalar melodinin çizgisinde akar ve üstlerindeki harfle basılır: Kolay'da F ve J, Orta ve Zor'da D, F, J, K. Dört dakikalık şarkı hızlı bir ekran kartıyla bir dakika kadar, kartsız 20 dakikaya yakın sürer. Akıcılığa derlenmiş oyunda bakılmalı; editör, bilgisayar başka işle doluyken takılır.
 
 ## Yeni dil
 
@@ -228,4 +230,4 @@ Hata bildirimi, yeni dil ve düzeltme önerileri açık. Örnek olarak telifli �
 
 ## Lisans
 
-Kod [MIT](LICENSE) lisanslıdır. Araç çalışırken indirilen modeller kendi koşullarına bağlıdır; Demucs ağırlıklarının sayfasında lisans belirtilmemiştir. Türkçe harf modeli [mpoyraz/wav2vec2-xls-r-300m-cv7-turkish](https://huggingface.co/mpoyraz/wav2vec2-xls-r-300m-cv7-turkish), CC BY 4.0 lisanslıdır. Şarkıların kullanım hakkı onları ekleyene aittir.
+Kod [MIT](LICENSE) lisanslıdır. Araç çalışırken indirilen modeller kendi koşullarına bağlıdır; Demucs ağırlıklarının sayfasında lisans belirtilmemiştir, bu yüzden oyuna girmez. Oyunun içinde şarkıyı ayıran [Stem Fission](https://github.com/facebookresearch/stem-fission) (Meta) MIT lisanslıdır; hangi kayıtlarla eğitildiği ve onların lisansı açıklanmamıştır. Türkçe harf modeli [mpoyraz/wav2vec2-xls-r-300m-cv7-turkish](https://huggingface.co/mpoyraz/wav2vec2-xls-r-300m-cv7-turkish), CC BY 4.0 lisanslıdır. Şarkıların kullanım hakkı onları ekleyene aittir.

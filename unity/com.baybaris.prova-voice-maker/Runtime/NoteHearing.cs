@@ -57,7 +57,7 @@ namespace ProvaVoice.Making
                 var piece = new float[Bins * Chunk];
                 for (var bin = 0; bin < Bins; bin++)
                     for (var i = 0; i < count; i++) piece[bin * Chunk + i] = seen[bin][start + i] / whole;
-                var heard = models.Run(Model, ("seen", piece, new[] { Bins, Chunk }))[0];
+                var heard = models.Run(Model, cancel, ("seen", piece, new[] { Bins, Chunk }))[0];
                 for (var tone = 0; tone < Tones; tone++) Array.Copy(heard, tone * Chunk, made[tone], start, count);
                 progress?.Invoke((float)(start + count) / frames);
             }

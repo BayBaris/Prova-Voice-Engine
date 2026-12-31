@@ -17,6 +17,7 @@ namespace ProvaVoice.Demo
         readonly Action<SongFolder> finished;
         readonly CancellationTokenSource closed = new();
         CancellationTokenSource work;
+        OnnxModels models;
         AudioClip clip;
         string file = "", title = "", artist = "", lyrics = "", found = "", asked = "", problem = "", news = "";
         bool searching, opening, worded;
@@ -76,7 +77,7 @@ namespace ProvaVoice.Demo
             Fill(box, Edge);
             Fill(new Rect(box.x, box.y, box.width * part, box.height), Teal);
             Write(new Rect(0, 410, Wide, 40), $"{place}. adım, toplam {count}", 24, Soft);
-            Write(new Rect(Wide / 2 - 400, 480, 800, 110), "Ekran kartın yalnız bu şarkı hazırlanırken çalışır, bitince durur. " + (worded ? "Hızlı bir kartta bir dakikadan kısa, yavaş bilgisayarda birkaç dakika sürer." : "Dört dakikalık bir şarkı hızlı bir kartta yaklaşık bir dakika, kartsız bilgisayarda yaklaşık yedi dakika sürer."), 24, Soft, TextAnchor.UpperCenter, wrap: true);
+            Write(new Rect(Wide / 2 - 400, 480, 800, 110), Preparation.Pace(models.Place), 24, Soft, TextAnchor.UpperCenter, wrap: true);
             if (Button(new Rect(Wide / 2 - 140, 640, 280, 76), work.IsCancellationRequested ? "Duruyor" : "Vazgeç", Edge, !work.IsCancellationRequested)) work.Cancel();
         }
 
@@ -155,15 +156,16 @@ namespace ProvaVoice.Demo
             var language = worded ? Language.Of(lyrics) : null;
             if ((problem = Preparation.Missing(Models, SongMaker.ModelsFor(language))) != "") return;
             var stop = work = CancellationTokenSource.CreateLinkedTokenSource(closed.Token);
-            (step, part) = (MakingStep.Vocals, 0);
+            (step, part) = (MakingStep.Stems, 0);
+            var engine = models = new OnnxModels(Models);
             try
             {
                 var sides = Split(clip);
-                var (rate, words, folder) = (clip.frequency, lyrics, Models);
+                var (rate, words) = (clip.frequency, lyrics);
                 var made = await Task.Run(() =>
                 {
-                    using var models = new OnnxModels(folder);
-                    var maker = new SongMaker(models);
+                    using var open = engine;
+                    var maker = new SongMaker(engine);
                     void Show(MakingStep at, float done) => (step, part) = (at, done);
                     return language != null ? maker.Make(sides[0], sides[1], rate, words, language, Show, stop.Token) : maker.MakeWordless(sides[0], sides[1], rate, Show, stop.Token);
                 });

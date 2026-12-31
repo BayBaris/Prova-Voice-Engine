@@ -11,6 +11,10 @@ namespace ProvaVoice.Making
     {
         static readonly Regex Stamp = new Regex(@"^\[(\d+):(\d+(?:\.\d+)?)\](.*)");
 
+        /// <summary>Sözün satırları; zamansız sözde Start boştur.</summary>
+        public static List<(double? Start, string[] Words)> Read(string text, Language language) =>
+            HasStamps(text) ? ReadStamped(text, language).Select(line => ((double?)line.Start, line.Words)).ToList() : ReadPlain(text, language).Select(words => ((double?)null, words)).ToList();
+
         public static bool HasStamps(string text) => Rows(text).Any(row => Stamp.IsMatch(row));
 
         /// <summary>Satır zamanlı .lrc metni; sözü olmayan damga boş satır verir.</summary>

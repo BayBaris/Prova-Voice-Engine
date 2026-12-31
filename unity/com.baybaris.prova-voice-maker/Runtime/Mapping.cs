@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Threading;
 
 namespace ProvaVoice.Making
 {
@@ -120,23 +121,21 @@ namespace ProvaVoice.Making
     {
         const double Shortest = 0.03, Fade = 12, Least = 0.08, Joined = 0.06, Unsure = 0.8;
 
+        /// <param name="lyrics">Sözün satırları; zamanı olmayanlar sesten bulunur.</param>
         /// <param name="vocals">Tek kanal vokal, 22050 Hz.</param>
         /// <param name="drums">Tek kanal davul, 22050 Hz.</param>
         /// <param name="kick">Tek kanal davul, kendi hızında.</param>
-        public static MadeSong Make(string lyrics, Language language, float[] vocals, float[] drums, float[] kick, int kickRate, float[][] chances)
+        public static MadeSong Make(List<(double? Start, string[] Words)> lyrics, Language language, float[] vocals, float[] drums, float[] kick, int kickRate, float[][] chances, CancellationToken cancel)
         {
             var voice = new Voice(vocals);
-            var placing = new Placing(chances, voice, language);
-            List<(double Start, string[] Words)> marked;
-            if (Lyrics.HasStamps(lyrics)) marked = Lyrics.ReadStamped(lyrics, language);
-            else
-            {
-                var plain = Lyrics.ReadPlain(lyrics, language);
-                marked = placing.FindMarks(plain).Zip(plain, (start, words) => (start, words)).ToList();
-            }
+            var placing = new Placing(chances, voice, language, cancel);
+            var marked = lyrics.All(line => line.Start.HasValue)
+                ? lyrics.Select(line => (Start: line.Start.Value, line.Words)).ToList()
+                : placing.FindMarks(lyrics.Select(line => line.Words).ToList()).Zip(lyrics, (start, line) => (Start: start, line.Words)).ToList();
             var lines = placing.PlaceLines(marked);
             var corrected = Placing.CorrectMarks(marked, lines);
             if (corrected != null) lines = placing.PlaceLines(marked = corrected, -0.2);
+            cancel.ThrowIfCancellationRequested();
             var beats = Beats.Find(drums);
             var end = voice.LastHeard();
             var kept = marked.Where(line => line.Words.Length > 0).Select(line => line.Start).Zip(lines, (mark, line) => (mark, line)).Where(each => each.line[0].Start < end - 1).ToList();
@@ -144,12 +143,14 @@ namespace ProvaVoice.Making
             var marks = kept.Select(each => each.mark).ToList();
             lines = kept.Select(each => each.line).ToList();
 
+            cancel.ThrowIfCancellationRequested();
             Repeats.Agree(lines, marks, voice);
             Repeats.Match(lines, voice);
             Repeats.PlaceChants(lines, marks, beats, voice);
             DropLate(lines);
             lines.RemoveAll(line => !(line[0].Start < end - 0.5));
 
+            cancel.ThrowIfCancellationRequested();
             var split = Beats.SplitOf(lines, beats);
             var (lean, step) = Beats.SetTo(lines, beats, voice, split);
             Syllables.Settle(lines, step, voice, language);

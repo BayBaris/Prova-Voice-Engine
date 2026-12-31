@@ -1,16 +1,20 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace ProvaVoice.Making
 {
-    /// <summary>Şarkıdan tek bir sesi (vokal, davul ya da bas) ayırır.</summary>
+    /// <summary>Şarkıyı seslerine ayırır. Dinleyici model her parçayı önce duyar, ayırıcı model duyulanlara bakarak seslerin maskesini çıkarır.</summary>
     sealed class Separation
     {
-        public const int Rate = 44100;
-        const int Piece = 343980, Stride = Piece * 3 / 4, Slack = Rate / 2;
-        const int Size = 4096, Hop = Size / 4, Bins = Size / 2, Frames = (Piece + Hop - 1) / Hop, Edge = Hop / 2 * 3;
+        public const int Rate = 44100, Drums = 0, Bass = 1, Other = 2, Vocals = 3;
+        public const string Listener = "hear", Splitter = "split";
+        const int Piece = 8 * Rate, Stride = 6 * Rate, Shared = Piece - Stride, Fade = Piece / 10;
+        const int Size = 2048, Hop = Rate / 100, Bins = Size / 2 + 1, Frames = Piece / Hop + 1, Stems = 4;
+        const int MelRate = 24000, MelSize = 1024, MelHop = MelRate / 100, MelBands = 128, MelFrames = 800, Depth = 384;
+        const float ListeningShare = 0.15f;
 
         static readonly double[] window = Fourier.Hann(Size);
         static readonly Fourier fourier = new Fourier(Size);
@@ -19,137 +23,147 @@ namespace ProvaVoice.Making
 
         public Separation(IModels models) => this.models = models;
 
+        /// <summary>İstenen sesleri, istendiği sırayla ve tek kanala inmiş verir.</summary>
         /// <param name="sides">Sol ve sağ kanal, 44100 Hz.</param>
-        /// <param name="offset">Modelin sesi hangi kaymayla dinleyeceği, 0 ile 22050 örnek arası.</param>
-        public float[][] Take(string model, float[][] sides, int offset, Action<float> progress, CancellationToken cancel)
+        /// <param name="stems">Vocals, Drums, Bass ya da Other.</param>
+        public float[][] Take(float[][] sides, int[] stems, Action<float> progress, CancellationToken cancel)
         {
-            int length = sides[0].Length, whole = length + Slack - offset;
-            var (mean, spread) = Level(sides);
-            var made = new[] { new float[length], new float[length] };
-            var weights = new float[length];
-            for (var start = 0; start < whole; start += Stride)
+            int length = sides[0].Length, edge = length > 2 * Shared ? Shared : 0, stop = length + edge;
+            var starts = Enumerable.Range(0, (edge + length + Stride - 1) / Stride).Select(k => k * Stride - edge).ToArray();
+            var heard = new float[starts.Length][][];
+            for (var k = 0; k < starts.Length; k++)
             {
                 cancel.ThrowIfCancellationRequested();
-                var size = Math.Min(Piece, whole - start);
-                // Son parça kısa kalınca model yine tam boy dinler; parça ortaya gelir, iki yanı şarkının devamıyla dolar.
-                var margin = (Piece - size) / 2;
-                var first = offset + start - margin - Slack;
-                var heard = Hear(model, sides, first, mean, spread);
-                for (var i = 0; i < size; i++)
-                {
-                    var at = offset + start + i - Slack;
-                    if (at < 0 || at >= length) continue;
-                    var weight = Math.Min(i + 1, Piece - i) / (Piece / 2f);
-                    weights[at] += weight;
-                    for (var side = 0; side < 2; side++) made[side][at] += weight * heard[side][margin + i];
-                }
-                progress?.Invoke(Math.Min(1, (float)(start + Stride) / whole));
+                var piece = Cut(sides, starts[k], Math.Min(Piece, stop - starts[k]));
+                heard[k] = models.Run(Listener, cancel, ("mel", ToMel(piece), new[] { 1, MelFrames, MelBands }));
+                progress?.Invoke(ListeningShare * (k + 1) / starts.Length);
             }
-            for (var side = 0; side < 2; side++)
-                for (var i = 0; i < length; i++) made[side][i] = made[side][i] / weights[i] * spread + mean;
+            models.Release(Listener);
+
+            var made = stems.Select(_ => new float[length]).ToArray();
+            var weights = new float[length];
+            for (var k = 0; k < starts.Length; k++)
+            {
+                cancel.ThrowIfCancellationRequested();
+                var size = Math.Min(Piece, stop - starts[k]);
+                var spectrum = ToSpectrum(Cut(sides, starts[k], size));
+                var inputs = heard[k].Select((values, i) => ("r" + i, values, new[] { 1, values.Length / Depth, 1, Depth })).Prepend(("spectrum", spectrum, new[] { 1, 4, Frames, Bins })).ToArray();
+                var masks = models.Run(Splitter, cancel, inputs)[0];
+                heard[k] = null;
+                bool first = k == 0, last = starts[k] + size == stop;
+                var sounds = stems.Select(stem => FromSpectrum(masks, stem, spectrum)).ToArray();
+                for (var i = Math.Max(0, -starts[k]); i < Math.Min(size, length - starts[k]); i++)
+                {
+                    var fade = Math.Min(first ? 1 : Math.Min(1, i / (Fade - 1f)), last ? 1 : Math.Min(1, (size - 1 - i) / (Fade - 1f)));
+                    weights[starts[k] + i] += fade;
+                    for (var stem = 0; stem < stems.Length; stem++) made[stem][starts[k] + i] += fade * sounds[stem][i];
+                }
+                progress?.Invoke(ListeningShare + (1 - ListeningShare) * (k + 1) / starts.Length);
+            }
+            models.Release(Splitter);
+            foreach (var stem in made)
+                for (var i = 0; i < length; i++) stem[i] /= weights[i];
             return made;
         }
 
-        static (float Mean, float Spread) Level(float[][] sides)
+        /// <summary>Şarkının bir parçası; şarkının iki ucu ayna gibi katlanarak uzar, kısa kalan son parça da kendi içinde katlanır.</summary>
+        static float[][] Cut(float[][] sides, int first, int size) => sides.Select(side =>
         {
-            double count = sides.Sum(side => (double)side.Length), mean = sides.Sum(Total) / count;
-            var spread = Math.Sqrt(sides.Sum(Away) / (count - 1));
+            var piece = new float[Piece];
+            for (var i = 0; i < size; i++) piece[i] = side[Mirrored(first + i, side.Length)];
+            if (size > Piece / 2)
+                for (var i = size; i < Piece; i++) piece[i] = piece[Mirrored(i, size)];
+            return piece;
+        }).ToArray();
 
-            double Total(float[] side)
-            {
-                double sum = 0;
-                foreach (var value in side) sum += value;
-                return sum;
-            }
+        static int Mirrored(int at, int length) => at < 0 ? -at : at >= length ? 2 * (length - 1) - at : at;
 
-            double Away(float[] side)
-            {
-                double sum = 0;
-                foreach (var value in side) sum += (value - mean) * (value - mean);
-                return sum;
-            }
-
-            return ((float)mean, (float)(spread + 1e-8));
+        static float[] Widen(float[] sound, int edge)
+        {
+            var made = new float[sound.Length + 2 * edge];
+            for (var i = 0; i < made.Length; i++) made[i] = sound[Mirrored(i - edge, sound.Length)];
+            return made;
         }
 
-        float[][] Hear(string model, float[][] sides, int first, float mean, float spread)
+        /// <summary>Dinleyicinin girdisi: kare kare 128 bandın genlik günlüğü, modelin beklediği ölçekte.</summary>
+        internal static float[] ToMel(float[][] piece)
         {
-            var mix = new float[2 * Piece];
-            for (var side = 0; side < 2; side++)
-                for (var i = Math.Max(0, -first); i < Math.Min(Piece, sides[side].Length - first); i++) mix[side * Piece + i] = (sides[side][first + i] - mean) / spread;
-            var spectrum = new float[4 * Bins * Frames];
-            Parallel.For(0, 2, side => ToSpectrum(mix, side, spectrum));
-            var output = models.Run(model, ("mix", mix, new[] { 1, 2, Piece }), ("mag", spectrum, new[] { 1, 4, Bins, Frames }));
-            var made = new float[2][];
-            Parallel.For(0, 2, side =>
+            const double middle = -4.089994845986366, spread = 2.0242277159094813;
+            var sound = Resampling.Change(piece[0].Zip(piece[1], (a, b) => (a + b) / 2).ToArray(), Rate, MelRate);
+            var bands = Mel.Filters(MelRate, MelSize, MelBands, 0, MelRate / 2);
+            var made = new float[MelFrames * MelBands];
+            Mel.Walk(Widen(sound, (MelSize - MelHop) / 2), MelSize, MelHop, 0, MelFrames, (frame, real, imaginary) =>
             {
-                made[side] = FromSpectrum(output[0], side);
-                for (var i = 0; i < Piece; i++) made[side][i] += output[1][side * Piece + i];
+                for (var bin = 0; bin <= MelSize / 2; bin++) real[bin] = Math.Sqrt(real[bin] * real[bin] + imaginary[bin] * imaginary[bin] + 1e-9);
+                for (var band = 0; band < MelBands; band++)
+                {
+                    var (first, row) = (bands.First[band], bands.Weights[band]);
+                    double sum = 0;
+                    for (var i = 0; i < row.Length; i++) sum += row[i] * real[first + i];
+                    made[frame * MelBands + band] = (float)((Math.Log(Math.Max(sum, 1e-5)) - middle) / spread);
+                }
             });
             return made;
         }
 
-        /// <summary>Kenarlar ayna gibi katlanarak uzar.</summary>
-        static double Mirrored(float[] mix, int side, int at)
+        /// <summary>Ayırıcının girdisi: [kanal, gerçek ve sanal][kare][perde].</summary>
+        internal static float[] ToSpectrum(float[][] piece)
         {
-            // İki katlama art arda gelir: önce sesin boyu tamamlanır, sonra pencerenin yarısı eklenir.
-            const int full = Frames * Hop + 2 * Edge;
-            if (at < 0) at = -at;
-            if (at >= full) at = 2 * (full - 1) - at;
-            at -= Edge;
-            if (at < 0) at = -at;
-            if (at >= Piece) at = 2 * (Piece - 1) - at;
-            return mix[side * Piece + at];
-        }
-
-        static void ToSpectrum(float[] mix, int side, float[] spectrum)
-        {
-            var scale = 1 / Math.Sqrt(Size);
-            Parallel.For(0, Frames, () => (new double[Size], new double[Size]), (frame, _, room) =>
+            var made = new float[4 * Frames * Bins];
+            for (var side = 0; side < 2; side++)
             {
-                var (real, imaginary) = room;
-                var start = (frame + 2) * Hop - Size / 2;
-                for (var i = 0; i < Size; i++) (real[i], imaginary[i]) = (Mirrored(mix, side, start + i) * window[i], 0);
-                fourier.Run(real, imaginary);
-                for (var bin = 0; bin < Bins; bin++)
+                var place = 2 * side * Frames * Bins;
+                Mel.Walk(Widen(piece[side], Size / 2), Size, Hop, 0, Frames, (frame, real, imaginary) =>
                 {
-                    spectrum[(2 * side * Bins + bin) * Frames + frame] = (float)(real[bin] * scale);
-                    spectrum[((2 * side + 1) * Bins + bin) * Frames + frame] = (float)(imaginary[bin] * scale);
-                }
-                return room;
-            }, _ => { });
+                    for (var bin = 0; bin < Bins; bin++)
+                    {
+                        made[place + frame * Bins + bin] = (float)real[bin];
+                        made[place + (Frames + frame) * Bins + bin] = (float)imaginary[bin];
+                    }
+                });
+            }
+            return made;
         }
 
-        static float[] FromSpectrum(float[] spectrum, int side)
+        /// <summary>Bir sesin maskesini tayfla çarpıp dalgaya çevirir; iki kanalın ortalamasını verir.</summary>
+        /// <param name="masks">[gerçek ve sanal][ses][kanal][kare][perde].</param>
+        internal static float[] FromSpectrum(float[] masks, int stem, float[] spectrum)
         {
-            var scale = 1 / Math.Sqrt(Size);
+            const int table = Frames * Bins;
             var waves = new double[Frames][];
             Parallel.For(0, Frames, frame =>
             {
                 double[] real = waves[frame] = new double[Size], imaginary = new double[Size];
                 for (var bin = 0; bin < Bins; bin++)
                 {
-                    double r = spectrum[(2 * side * Bins + bin) * Frames + frame], i = bin == 0 ? 0 : spectrum[((2 * side + 1) * Bins + bin) * Frames + frame];
-                    (real[bin], imaginary[bin]) = (r, i);
-                    if (bin > 0) (real[Size - bin], imaginary[Size - bin]) = (r, -i);
+                    var at = frame * Bins + bin;
+                    double r = 0, i = 0;
+                    for (var side = 0; side < 2; side++)
+                    {
+                        float maskReal = masks[(2 * stem + side) * table + at], maskImaginary = masks[(2 * (Stems + stem) + side) * table + at];
+                        float mixReal = spectrum[2 * side * table + at], mixImaginary = spectrum[(2 * side + 1) * table + at];
+                        r += (maskReal * mixReal - maskImaginary * mixImaginary) / 2;
+                        i += (maskReal * mixImaginary + maskImaginary * mixReal) / 2;
+                    }
+                    if (bin == 0 || bin == Size / 2) (real[bin], imaginary[bin]) = (r, 0);
+                    else (real[bin], imaginary[bin], real[Size - bin], imaginary[Size - bin]) = (r, i, r, -i);
                 }
                 fourier.Run(real, imaginary, true);
             });
             var made = new float[Piece];
-            // Dönüşümün iki başına eklenen ikişer boş kare de pencere toplamına girer.
-            Parallel.For(0, 2 * (Piece / Hop / 2 + 1), block =>
+            Parallel.For(0, Piece / Hop, block =>
             {
-                for (var i = block * Hop; i < Math.Min(Piece, (block + 1) * Hop); i++)
+                for (var i = block * Hop; i < (block + 1) * Hop; i++)
                 {
-                    var at = i + Edge + Size / 2;
+                    var at = i + Size / 2;
                     double sum = 0, weight = 0;
-                    for (var frame = Math.Max(0, (at - Size) / Hop + 1); frame <= Math.Min(Frames + 3, at / Hop); frame++)
+                    for (var frame = Math.Max(0, (at - Size) / Hop + 1); frame <= Math.Min(Frames - 1, at / Hop); frame++)
                     {
                         var place = at - frame * Hop;
                         weight += window[place] * window[place];
-                        if (frame >= 2 && frame < Frames + 2) sum += waves[frame - 2][place] * window[place];
+                        sum += waves[frame][place] * window[place];
                     }
-                    made[i] = (float)(sum * scale / weight);
+                    made[i] = (float)(sum / Size / weight);
                 }
             });
             return made;

@@ -32,6 +32,7 @@ def read_command():
     models = commands.add_parser("models", help="Unity'nin içinde çalışan motorun modellerini ve kitaplıklarını hazırlar")
     models.add_argument("--to", type=Path, default=Path("unity/Demo/Assets/StreamingAssets/ProvaVoice"), help="modellerin yazılacağı klasör (varsayılan: deneme projesi)")
     models.add_argument("--libraries", type=Path, default=Path("unity/com.baybaris.prova-voice-maker/Plugins/x86_64"), help="kitaplıkların yazılacağı klasör (varsayılan: paketin içi)")
+    models.add_argument("--fission", type=Path, help="Stem Fission'ın stem_fission paketini ve v1-Small ağırlıklarını taşıyan klasör (verilmezse klasördeki ses ayırma modelleri kalır)")
     return parser.parse_args()
 
 
@@ -62,7 +63,7 @@ def main():
         if options.command == "models":
             from .export import export_models, fetch_libraries
             fetch_libraries(options.libraries)
-            return export_models(options.to)
+            return export_models(options.to, options.fission)
         if options.command == "add":
             stems = {name: path for name, path in (("vocals", options.vocals), ("drums", options.drums)) if path}
             if options.wordless and options.lyrics:

@@ -11,14 +11,14 @@ namespace ProvaVoice.Making.Tests
         const double Pace = 0.5;
         static readonly int[] tune = Enumerable.Repeat(new[] { 60, 64, 67, 72, 71, 67, 64, 62 }, 4).SelectMany(pitch => pitch).ToArray();
 
-        /// <summary>Şarkıdan hiçbir ses ayırmayan, perde olarak da en güçlü tek sesi veren model.</summary>
+        /// <summary>Bütün şarkıyı kalan çalgılara veren, perde olarak da en güçlü tek sesi duyan model.</summary>
         sealed class OneVoice : IModels
         {
             public readonly List<string> Released = new List<string>();
 
-            public float[][] Run(string model, params (string Name, float[] Values, int[] Shape)[] inputs)
+            public float[][] Run(string model, CancellationToken cancel, params (string Name, float[] Values, int[] Shape)[] inputs)
             {
-                if (model != "pitches") return new[] { new float[inputs[1].Values.Length], new float[inputs[0].Values.Length] };
+                if (model != "pitches") return StillModels.Heard(model, 0, 0, 0, 1);
                 var seen = inputs[0].Values;
                 var frames = inputs[0].Shape[1];
                 var made = new float[71 * frames];
@@ -86,9 +86,10 @@ namespace ProvaVoice.Making.Tests
             var models = new OneVoice();
             var steps = new List<(MakingStep Step, float Part)>();
             var song = new SongMaker(models).MakeWordless(sound, sound, 44100, (step, part) => steps.Add((step, part)));
-            CollectionAssert.AreEqual(new[] { MakingStep.Vocals, MakingStep.Drums, MakingStep.Bass, MakingStep.Notes }, steps.Select(each => each.Step).Distinct());
+            CollectionAssert.AreEqual(new[] { MakingStep.Stems, MakingStep.Notes }, steps.Select(each => each.Step).Distinct());
             CollectionAssert.AreEqual(SongMaker.ModelsFor(null), models.Released);
-            CollectionAssert.IsOrdered(steps.Where(each => each.Step == MakingStep.Notes).Select(each => each.Part));
+            foreach (var step in steps.GroupBy(each => each.Step, each => each.Part)) CollectionAssert.IsOrdered(step);
+            Assert.AreEqual(1, steps.Last(each => each.Step == MakingStep.Stems).Part);
             Assert.AreEqual(1, steps.Last().Part);
             Assert.AreEqual(tune.Length, song.Notes.Count(note => note.Lead && note.Melody));
         }

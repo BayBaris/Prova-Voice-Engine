@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using NUnit.Framework;
 
 namespace ProvaVoice.Making.Tests
@@ -25,6 +27,24 @@ namespace ProvaVoice.Making.Tests
             var stray = marks.ToList();
             stray[4] = 12.5;
             CollectionAssert.AreEqual(marks, Placing.MendMarks(lines, stray));
+        }
+
+        [Test]
+        public void CancelStopsPlacing()
+        {
+            var chances = Enumerable.Range(0, 100).Select(_ => new float[Language.English.Table.Length]).ToArray();
+            var placing = new Placing(chances, new Voice(new float[Voice.Rate * 2]), Language.English, new CancellationToken(true));
+            Assert.Throws<OperationCanceledException>(() => placing.FindMarks(new List<string[]> { new[] { "one" } }));
+        }
+
+        [TestCase("Gel 1987 gör", "'1987' okunduğu gibi yazılmalı.")]
+        [TestCase("[Nakarat]", "Söz satırı yok.")]
+        public void UnreadableLyricsStopTheWorkEarly(string lyrics, string message)
+        {
+            var steps = 0;
+            var error = Assert.Throws<FormatException>(() => new SongMaker(new StillModels(1, 1, 1, 1)).Make(new float[1000], new float[1000], 44100, lyrics, Language.Turkish, (_, __) => steps++));
+            Assert.AreEqual(message, error.Message);
+            Assert.AreEqual(0, steps);
         }
     }
 }

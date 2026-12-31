@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace ProvaVoice.Making
 {
@@ -12,13 +13,14 @@ namespace ProvaVoice.Making
         readonly float[][] chances;
         readonly Voice voice;
         readonly Language language;
+        readonly CancellationToken cancel;
         readonly double[] near, coarse;
         readonly bool[] fresh;
 
         /// <param name="chances">Her 20 ms için harf tablosunun olasılık günlükleri.</param>
-        public Placing(float[][] chances, Voice voice, Language language)
+        public Placing(float[][] chances, Voice voice, Language language, CancellationToken cancel = default)
         {
-            (this.chances, this.voice, this.language) = (chances, voice, language);
+            (this.chances, this.voice, this.language, this.cancel) = (chances, voice, language, cancel);
             near = chances.Select((_, i) => voice.Power[Math.Min(voice.Power.Length - 1, (int)(i * Letter / Voice.Sec))]).ToArray();
             coarse = chances.Select((_, i) => (int)(i * Letter / Voice.Sec)).Select(at => voice.Top(at - 1, at + 3)).ToArray();
             fresh = AfterSilence(near);
@@ -135,6 +137,7 @@ namespace ProvaVoice.Making
             var score = new double[frames][];
             for (var frame = 0; frame < frames; frame++)
             {
+                cancel.ThrowIfCancellationRequested();
                 var heard = chances[first + frame];
                 var quiet = near[first + frame] < 0.12;
                 var silence = Math.Max(Math.Log(Math.Exp(heard[0]) + Math.Exp(heard[1])), -3);
@@ -147,6 +150,7 @@ namespace ProvaVoice.Making
             var trace = new byte[frames][];
             for (var frame = 1; frame < frames; frame++)
             {
+                cancel.ThrowIfCancellationRequested();
                 var row = trace[frame] = new byte[count];
                 var push = 2.5 * coarse[first + frame];
                 var start = fresh[first + frame] ? Fresh : 0;

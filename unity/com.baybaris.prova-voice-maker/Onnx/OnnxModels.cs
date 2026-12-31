@@ -2,57 +2,91 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Microsoft.ML.OnnxRuntime;
+using System.Threading;
 
 namespace ProvaVoice.Making
 {
     /// <summary>Modelleri ONNX Runtime ile çalıştırır: varsa her markanın ekran kartında, yoksa işlemcide.</summary>
     public sealed class OnnxModels : IModels
     {
-        readonly string folder;
-        readonly Dictionary<string, InferenceSession> open = new Dictionary<string, InferenceSession>();
-        bool card;
+        const double Gigabyte = 1L << 30;
+        const string Full = "Bilgisayarın belleği yetmiyor. Açık programları kapatıp yeniden dene.";
 
-        /// <param name="folder">vocals.onnx, drums.onnx, dillerin (tr.onnx, en.onnx) ve sözsüz şarkı için bass.onnx ile pitches.onnx dosyalarının durduğu klasör.</param>
-        public OnnxModels(string folder, bool useCard = true) => (this.folder, card) = (folder, useCard);
+        // Kartın belleği taşarsa sürücüsü sıfırlanır; bu yüzden yeterli yer yoksa model kartta hiç açılmaz.
+        static readonly Dictionary<string, (double Card, double System)> needs = new Dictionary<string, (double, double)> { ["hear"] = (1.7, 2), ["split"] = (3.3, 5) };
+        static readonly (double Card, double System) usual = (2.4, 3);
 
-        /// <summary>İş ekran kartında mı yapılıyor; ilk model açılınca kesinleşir.</summary>
-        public bool OnCard => card;
+        readonly IRunner runner;
+        readonly Dictionary<string, IOpenModel> open = new Dictionary<string, IOpenModel>();
+        volatile WorkPlace place;
 
-        public float[][] Run(string model, params (string Name, float[] Values, int[] Shape)[] inputs)
+        /// <param name="folder">hear.onnx, split.onnx, dillerin (tr.onnx, en.onnx) ve sözsüz şarkı için pitches.onnx dosyalarının durduğu klasör.</param>
+        public OnnxModels(string folder, bool useCard = true) : this(new OnnxRunner(folder), useCard) { }
+
+        internal OnnxModels(IRunner runner, bool useCard = true) => (this.runner, place) = (runner, new WorkPlace(useCard ? WorkDevice.Undecided : WorkDevice.Processor));
+
+        /// <summary>İşin şu an nerede yapıldığı; ilk model açılınca kesinleşir. Her iş parçacığından okunabilir.</summary>
+        public WorkPlace Place => place;
+
+        /// <summary>İşin yeri değişince, yavaş iş başlamadan önce gelir. Hazırlığın iş parçacığında çağrılır.</summary>
+        public event Action<WorkPlace> PlaceChanged;
+
+        public float[][] Run(string model, CancellationToken cancel, params (string Name, float[] Values, int[] Shape)[] inputs)
         {
-            if (!open.TryGetValue(model, out var session)) open[model] = session = Open(model);
-            var values = inputs.Select(input => OrtValue.CreateTensorValueFromMemory(input.Values, Array.ConvertAll(input.Shape, side => (long)side))).ToList();
+            cancel.ThrowIfCancellationRequested();
+            if (place.Device != WorkDevice.Processor)
+            {
+                var problem = open.ContainsKey(model) ? CardProblem.None : OpenOnCard(model);
+                if (problem == CardProblem.None)
+                    try
+                    {
+                        return open[model].Run(cancel, inputs);
+                    }
+                    catch (Exception error) when (!(error is OperationCanceledException))
+                    {
+                        problem = CardProblem.Fault;
+                    }
+                foreach (var each in open.Keys.ToList()) Release(each);
+                Move(new WorkPlace(WorkDevice.Processor, problem));
+                cancel.ThrowIfCancellationRequested();
+            }
             try
             {
-                using var wish = new RunOptions();
-                using var output = session.Run(wish, inputs.Select(input => input.Name).ToList(), values, session.OutputNames);
-                return output.Select(each => each.GetTensorDataAsSpan<float>().ToArray()).ToArray();
+                if (!open.ContainsKey(model)) open[model] = OpenOnProcessor(model);
+                return open[model].Run(cancel, inputs);
             }
-            finally
+            catch (Exception error) when (!(error is InsufficientMemoryException) && error.Message.IndexOf("alloc", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                foreach (var value in values) value.Dispose();
+                throw new InsufficientMemoryException(Full, error);
             }
         }
 
-        InferenceSession Open(string model)
+        CardProblem OpenOnCard(string model)
         {
-            var path = Path.Combine(folder, model + ".onnx");
-            if (!File.Exists(path)) throw new FileNotFoundException($"{model}.onnx eksik. Motorun klasöründe models komutu çalıştırılınca hazırlanır.", path);
-            if (card)
-                try
-                {
-                    using var options = new SessionOptions { EnableMemoryPattern = false, ExecutionMode = ExecutionMode.ORT_SEQUENTIAL, LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR };
-                    // Birleştirme açıkken DirectML ses ayırma modelinde bozuk sonuç üretiyor.
-                    options.AddSessionConfigEntry("ep.dml.disable_graph_fusion", "1");
-                    options.AppendExecutionProvider("DML", new Dictionary<string, string> { ["performance_preference"] = "high_performance", ["device_filter"] = "gpu" });
-                    return new InferenceSession(path, options);
-                }
-                catch (Exception error) when (error is OnnxRuntimeException || error is EntryPointNotFoundException || error is NotSupportedException)
-                {
-                    card = false;
-                }
-            return new InferenceSession(path);
+            var free = runner.FreeOnCard();
+            if (free == null) return CardProblem.NoCard;
+            if (free < Needs(model).Card * Gigabyte) return CardProblem.LowMemory;
+            try
+            {
+                open[model] = runner.Open(model, true);
+            }
+            catch (Exception error) when (!(error is FileNotFoundException))
+            {
+                return place.Device == WorkDevice.Card ? CardProblem.Fault : CardProblem.NoCard;
+            }
+            if (place.Device != WorkDevice.Card) Move(new WorkPlace(WorkDevice.Card));
+            return CardProblem.None;
+        }
+
+        IOpenModel OpenOnProcessor(string model) =>
+            runner.FreeOnSystem() < Needs(model).System * Gigabyte ? throw new InsufficientMemoryException(Full) : runner.Open(model, false);
+
+        static (double Card, double System) Needs(string model) => needs.TryGetValue(model, out var need) ? need : usual;
+
+        void Move(WorkPlace next)
+        {
+            place = next;
+            PlaceChanged?.Invoke(next);
         }
 
         public void Release(string model)
